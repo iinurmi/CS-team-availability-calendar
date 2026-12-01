@@ -237,3 +237,13 @@ test('login link brute force is rate limited', async () => {
     await s.close();
   }
 });
+
+test('HEAD requests are answered like GET, without a body (uptime monitors)', async () => {
+  for (const p of ['/', '/healthz', '/app.js']) {
+    const r = await t.req('HEAD', p);
+    assert.equal(r.status, 200, p);
+    assert.equal(r.text, '', p);
+  }
+  assert.equal((await t.req('HEAD', '/api/me')).status, 401);
+  assert.equal((await t.req('HEAD', '/api/me', { cookie: aliceCookie })).status, 200);
+});

@@ -423,7 +423,8 @@ export function createApp({ db, config }) {
     if (secureCookies) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     try {
       const url = new URL(req.url, 'http://x');
-      const method = req.method;
+      // HEAD is answered like GET (Node leaves out the body). Uptime monitors use HEAD.
+      const method = req.method === 'HEAD' ? 'GET' : req.method;
 
       // Health check is always available at the root (used by Docker and monitoring).
       if (method === 'GET' && url.pathname === '/healthz') {

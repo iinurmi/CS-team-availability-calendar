@@ -58,3 +58,8 @@ test('frontend uses only relative URLs (works under any sub-path)', async () => 
   assert.ok(!/fetch\(\s*['"`]\//.test(js), 'app.js fetches a root-absolute URL directly');
   assert.ok(!/location\.origin/.test(js), 'app.js builds URLs from location.origin');
 });
+
+test('HEAD works under the sub-path', async () => {
+  assert.equal((await t.req('HEAD', `${BP}/`)).status, 200);
+  assert.equal((await t.req('HEAD', '/')).status, 302);
+});
