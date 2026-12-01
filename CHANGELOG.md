@@ -19,6 +19,7 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 - The app can now run under a path, e.g. `https://example.fi/cs-kalenteri`, as well as on its own subdomain. Put the path in `BASE_URL`. ⚠️ Deploy: set `BASE_URL` to the final address before inviting players, because changing it later means sending everyone new login links.
 
 ### Fixed
+- Admin password login failed when the generated password was copied from the terminal. Double-clicking selected only part of it, because of the dashes. Generated passwords are now 24 letters and digits with no dashes, and spaces copied at either end are ignored.
 - The bottom tabs no longer show on the login screen.
 - HEAD requests (used by uptime monitors such as UptimeRobot) now get the same answer as a normal page load, instead of "404 not found".
 

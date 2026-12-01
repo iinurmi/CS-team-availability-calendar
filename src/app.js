@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { tx } from './db.js';
 import { decryptToken, encryptToken } from './linkcrypto.js';
 import {
-  DUMMY_HASH, SESSION_COOKIE, SESSION_DAYS, hash, newToken, parseCookies, rateLimiter, sessionCookie, verifyPassword,
+  DUMMY_HASH, SESSION_COOKIE, SESSION_DAYS, hash, newToken, normalizePassword, parseCookies, rateLimiter, sessionCookie,
+  verifyPassword,
 } from './auth.js';
 import {
   HttpError, bad, addDays, buildOverview, cleanName, isDate, isTime, isValidTimezone,
@@ -179,7 +180,8 @@ export function createApp({ db, config }) {
     if (!passwordIpLimiter(ip) || !passwordGlobalLimiter('all')) {
       throw new HttpError(429, 'too many login attempts, try again later');
     }
-    const { name, password } = ctx.body;
+    const { name } = ctx.body;
+    const password = normalizePassword(ctx.body.password);
     if (typeof name !== 'string' || typeof password !== 'string' || name.length > 64 || password.length > 200) {
       throw new HttpError(401, 'wrong name or password');
     }

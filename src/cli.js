@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { openDb } from './db.js';
 import { loadConfig } from './config.js';
 import readline from 'node:readline';
-import { generatePassword, hash, hashPassword, newToken, passwordProblem } from './auth.js';
+import { generatePassword, hash, hashPassword, newToken, normalizePassword, passwordProblem } from './auth.js';
 import { DEFAULT_SLOTS, addDays, cleanName, mondayOf, todayIn } from './logic.js';
 import { encryptToken, loadLinkKey } from './linkcrypto.js';
 
@@ -63,8 +63,8 @@ if (cmd === 'create-admin') {
     if (flags.includes('--generate')) {
       password = generatePassword();
     } else {
-      password = await askHidden('New password (min 16 characters, hidden): ');
-      const again = await askHidden('Type it again: ');
+      password = normalizePassword(await askHidden('New password (min 16 characters, hidden): '));
+      const again = normalizePassword(await askHidden('Type it again: '));
       if (password !== again) {
         console.error('The passwords do not match. Nothing was changed.');
         process.exit(1);
@@ -79,7 +79,10 @@ if (cmd === 'create-admin') {
     db.prepare('DELETE FROM sessions WHERE member_id = ?').run(m.id); // log out everywhere
     console.log(`\nPassword set for "${name}". They were logged out everywhere; log in again with name + password.`);
     if (flags.includes('--generate')) {
-      console.log(`\nGenerated password (shown only now, save it in your password manager):\n\n  ${password}\n`);
+      console.log(
+        `\nGenerated password (shown only now). Double-click it to select it, copy it into your password manager,` +
+          ` and check it is ${password.length} characters:\n\n${password}\n`,
+      );
     }
   }
 } else if (cmd === 'seed-demo') {

@@ -7,7 +7,7 @@ import { DEFAULT_SLOTS, addDays, todayIn } from '../src/logic.js';
 
 /** Start the app on a random port with an in-memory database. */
 export async function startTestServer(opts = {}) {
-  const db = openDb(':memory:');
+  const db = opts.db || openDb(':memory:');
   const server = http.createServer();
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
@@ -26,7 +26,7 @@ export async function startTestServer(opts = {}) {
 
   const today = todayIn('Europe/Helsinki');
   const seasonStart = addDays(today, -7);
-  db.prepare('INSERT INTO seasons (name, start_date, end_date, slot_times, weekdays) VALUES (?, ?, ?, ?, ?)').run(
+  if (!opts.db) db.prepare('INSERT INTO seasons (name, start_date, end_date, slot_times, weekdays) VALUES (?, ?, ?, ?, ?)').run(
     'Test season', seasonStart, addDays(seasonStart, 100), JSON.stringify(DEFAULT_SLOTS), JSON.stringify([1, 2, 3, 4, 5, 6, 7]),
   );
 

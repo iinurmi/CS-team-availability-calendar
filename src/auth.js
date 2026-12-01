@@ -86,14 +86,16 @@ export function passwordProblem(password, { name = '' } = {}) {
   return null;
 }
 
-/** Strong random password: 4 groups of 6 letters/digits (about 140 bits), easy to copy. */
+/**
+ * Strong random password: 24 letters/digits (about 140 bits).
+ * No dashes or symbols, so a double-click in a terminal selects the whole password.
+ */
 export function generatePassword() {
   const abc = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const groups = [];
-  for (let g = 0; g < 4; g++) {
-    let s = '';
-    for (let i = 0; i < 6; i++) s += abc[crypto.randomInt(abc.length)];
-    groups.push(s);
-  }
-  return groups.join('-');
+  let s = '';
+  for (let i = 0; i < 24; i++) s += abc[crypto.randomInt(abc.length)];
+  return s;
 }
+
+/** Spaces/newlines at either end are almost always copy-paste accidents, so they are ignored. */
+export const normalizePassword = (p) => (typeof p === 'string' ? p.trim() : p);
