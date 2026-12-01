@@ -2,9 +2,11 @@ import http from 'node:http';
 import { openDb } from './db.js';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
+import { loadLinkKey } from './linkcrypto.js';
 
 const config = loadConfig();
 const db = openDb(config.dbFile);
+config.linkKey = loadLinkKey({ envKey: config.linkKeyEnv, dataDir: config.dataDir });
 const server = http.createServer(createApp({ db, config }));
 server.headersTimeout = 15000;
 server.requestTimeout = 30000;

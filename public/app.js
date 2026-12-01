@@ -112,6 +112,8 @@ async function boot() {
   $('who').textContent = S.me.name + (S.me.role === 'admin' ? ' · admin' : '');
   $('tabs').hidden = false;
   $('logout').hidden = false;
+  $('mylinkBtn').hidden = false;
+  $('mylinkBtn').addEventListener('click', toggleMyLink);
   $('logout').addEventListener('click', async () => {
     try { await api('POST', '/api/logout'); } catch {}
     location.replace(location.pathname);
@@ -390,6 +392,44 @@ function teamView() {
   return wrap;
 }
 
+// Shows a login link with Copy / Share / Hide inside `slot`.
+function linkBox(name, link, slot, hint) {
+  const field = h('input', { type: 'text', readonly: true, value: link, class: 'linkfield', 'aria-label': `Login link for ${name}`, onfocus: (e) => e.target.select() });
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); toast('Copied ✓'); }
+    catch { field.focus(); field.select(); toast('Selected, now copy it (⌘C / long-press)'); }
+  };
+  const share = navigator.share ? h('button', { class: 'btn small', onclick: () => navigator.share({ title: 'Team calendar login', text: `Your personal team calendar link (${name}). Keep it private.`, url: link }).catch(() => {}) }, 'Share…') : null;
+  const box = h('div', { class: 'linkbox' },
+    h('div', { class: 'linkhint', text: hint || `Login link for ${name}. Send it privately, it works like a password.` }), field,
+    h('div', { class: 'row' }, h('button', { class: 'btn small primary', onclick: copy }, 'Copy'), share,
+      h('button', { class: 'btn small', onclick: () => slot.replaceChildren() }, 'Hide')));
+  slot.replaceChildren(box);
+  box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+// The signed-in member's own link (opens under the header).
+async function toggleMyLink() {
+  const slot = $('mylink');
+  if (slot.childNodes.length) return slot.replaceChildren();
+  try {
+    const { link } = await api('GET', '/api/me/link');
+    if (link) return linkBox(S.me.name, link, slot, 'Your personal login link. Use it to open the app on another device. Keep it private, it works like a password.');
+    slot.replaceChildren(h('div', { class: 'linkbox' },
+      h('div', { class: 'linkhint', text: 'Your link was created before links could be shown again. Create a new one: your old link stops working, but devices where you are logged in stay logged in.' }),
+      h('div', { class: 'row' },
+        confirmButton('Create new link', 'Old link stops working. Sure?', 'btn small primary', async () => {
+          try {
+            const r = await api('POST', '/api/me/link');
+            linkBox(S.me.name, r.link, slot, 'Your new personal login link. Keep it private, it works like a password.');
+          } catch (e) { toast(e.message, true); }
+        }),
+        h('button', { class: 'btn small', onclick: () => slot.replaceChildren() }, 'Hide'))));
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
 // ---------- Admin ----------
 async function adminView() {
   const [{ members }, { keys }] = await Promise.all([api('GET', '/api/admin/members'), api('GET', '/api/admin/api-keys')]);
@@ -414,20 +454,6 @@ async function adminView() {
   ));
 
   // Members
-  const linkBox = (name, link, slot) => {
-    const field = h('input', { type: 'text', readonly: true, value: link, class: 'linkfield', 'aria-label': `Login link for ${name}`, onfocus: (e) => e.target.select() });
-    const copy = async () => {
-      try { await navigator.clipboard.writeText(link); toast('Copied ✓'); }
-      catch { field.focus(); field.select(); toast('Selected, now copy it (⌘C / long-press)'); }
-    };
-    const share = navigator.share ? h('button', { class: 'btn small', onclick: () => navigator.share({ title: 'Team calendar login', text: `Your personal team calendar link (${name}). Keep it private.`, url: link }).catch(() => {}) }, 'Share…') : null;
-    const box = h('div', { class: 'linkbox' },
-      h('div', { class: 'linkhint', text: `Login link for ${name}. Send it privately, it works like a password.` }), field,
-      h('div', { class: 'row' }, h('button', { class: 'btn small primary', onclick: copy }, 'Copy'), share,
-        h('button', { class: 'btn small', onclick: () => slot.replaceChildren() }, 'Hide')));
-    slot.replaceChildren(box);
-    box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  };
   const newName = h('input', { type: 'text', placeholder: 'Nickname', maxlength: 32, required: true });
   const newRole = h('select', {}, h('option', { value: 'player' }, 'Player'), h('option', { value: 'admin' }, 'Admin'));
   const pending = S.pendingLink;
@@ -442,6 +468,12 @@ async function adminView() {
         m.has_password ? confirmButton('Password off', 'Turn off password?', 'btn small', run(async () => {
           await api('PATCH', `/api/admin/members/${m.id}`, { password_off: true }); render();
         })) : null,
+        m.active && h('button', { class: 'btn small', onclick: run(async () => {
+          if (slot.childNodes.length) return slot.replaceChildren();
+          const r = await api('GET', `/api/admin/members/${m.id}/link`);
+          if (r.link) linkBox(m.name, r.link, slot);
+          else slot.replaceChildren(h('div', { class: 'linkbox' }, h('div', { class: 'linkhint', text: `${m.name}'s link was created before links could be shown again. Use "New link" to make one (this logs them out everywhere).` })));
+        }) }, 'Show link'),
         m.active && confirmButton('New link', 'Old link stops working. Sure?', 'btn small', run(async () => {
           const r = await api('POST', `/api/admin/members/${m.id}/link`); linkBox(m.name, r.link, slot);
         })),

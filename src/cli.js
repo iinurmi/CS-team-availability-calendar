@@ -10,6 +10,7 @@ import { loadConfig } from './config.js';
 import readline from 'node:readline';
 import { generatePassword, hash, hashPassword, newToken, passwordProblem } from './auth.js';
 import { DEFAULT_SLOTS, addDays, cleanName, mondayOf, todayIn } from './logic.js';
+import { encryptToken, loadLinkKey } from './linkcrypto.js';
 
 /** Ask for input without showing what is typed. Also works when input is piped (one line per answer). */
 let rl;
@@ -34,7 +35,8 @@ const base = config.baseUrl.replace(/\/$/, '');
 
 function link(memberId) {
   const token = newToken();
-  db.prepare('UPDATE members SET link_hash = ? WHERE id = ?').run(hash(token), memberId);
+  const key = loadLinkKey({ envKey: config.linkKeyEnv, dataDir: config.dataDir });
+  db.prepare('UPDATE members SET link_hash = ?, link_enc = ? WHERE id = ?').run(hash(token), encryptToken(token, key), memberId);
   return `${base}/l/${token}`;
 }
 

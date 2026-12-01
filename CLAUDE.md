@@ -32,7 +32,7 @@ When the user wants to publish a version or update the server, use the **release
 - Players may only edit **their own** availability, and only for today and later. Admins can edit anyone.
 - API keys are **read-only** and only valid on `/api/v1/*`.
 - Admin passwords can only be set from the server CLI (never via the web API or `.env`), only for admins, and are stored as scrypt hashes.
-- Store tokens and keys only as hashes. Never log or print them, except the one-time link or key shown to the admin.
+- Session ids and API keys are stored only as hashes. Login link tokens are stored as a hash (for login) **and** AES-GCM encrypted with a key outside the database (`src/linkcrypto.js`), so they can be shown again to their owner and admins only. Never log tokens, keys or passwords.
 - Database changes go into a **new** migration at the end of `MIGRATIONS` in `src/db.js`. Never edit an old one.
 - Never commit `data/`, `.env` or real player data. The repo is public.
 - Times are match **start times**, shown as `HH:MM` everywhere.

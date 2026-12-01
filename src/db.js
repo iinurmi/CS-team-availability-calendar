@@ -63,6 +63,10 @@ const MIGRATIONS = [
   `
   ALTER TABLE members ADD COLUMN password_hash TEXT;
   `,
+  // v3: login link token, encrypted (see linkcrypto.js), so it can be shown again. NULL = not viewable.
+  `
+  ALTER TABLE members ADD COLUMN link_enc TEXT;
+  `,
 ];
 
 export function openDb(file) {

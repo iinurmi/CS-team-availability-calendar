@@ -162,3 +162,7 @@ pre.code { background: var(--bg); border: 1px solid var(--line); border-radius: 
 input[type=password] { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-height: 44px; }
 .linkbtn { background: none; border: 0; color: var(--muted); text-decoration: underline; font-size: 13px; padding: 4px; margin-left: 6px; }
 [hidden] { display: none !important; }
+.mylink { max-width: 720px; margin: 0 auto; padding: 0 16px; }
+.mylink:empty { display: none; }
+.mylink .linkbox { margin-top: 12px; }
+.linkhint { word-break: normal; overflow-wrap: break-word; }

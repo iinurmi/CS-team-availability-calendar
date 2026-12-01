@@ -115,8 +115,10 @@ EOF
 
 Copy `data/backups/` off the server now and then, e.g. from your Mac: `scp -r root@<server-ip>:/opt/calendar/data/backups ~/calendar-backups`. Or enable Hetzner's server backups (+20%).
 
+Note: `npm run backup` copies only the database. The key for viewable links (`data/link.key`) stays on the server. That's deliberate, so an off-server backup alone doesn't reveal links. If you restore a backup on a new server without that key, everyone can still log in, but "Show link" / "My link" will offer to create new links.
+
 ## 7. Move to another server
 
-1. On the old server: `docker compose down`, then copy the `/opt/calendar/data` folder.
+1. On the old server: `docker compose down`, then copy the `/opt/calendar/data` folder. It includes `link.key`, so links stay viewable.
 2. On the new server: do steps 1–3, and put the `data` folder in place before `docker compose up -d`.
 3. Point DNS at the new IP. Login links keep working as long as `BASE_URL` stays the same.

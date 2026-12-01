@@ -1,6 +1,6 @@
 # 0002. Personal secret links instead of passwords
 
-Date: 2026-12-01 · Status: Accepted
+Date: 2026-12-01 · Status: Accepted (link storage changed by 0007)
 
 ## Context
 Players mostly use phones and won't create accounts or remember passwords for a team calendar. A shared team PIN would let anyone edit anyone.

@@ -16,5 +16,6 @@ export function loadConfig() {
     dataDir,
     trustProxy: bool(env.TRUST_PROXY, false),
     cookieSecure: env.COOKIE_SECURE === undefined ? undefined : bool(env.COOKIE_SECURE, false),
+    linkKeyEnv: env.LINK_KEY || '', // optional; otherwise DATA_DIR/link.key is used (see linkcrypto.js)
   };
 }

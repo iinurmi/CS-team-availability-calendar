@@ -32,6 +32,7 @@ npm run backup  # consistent copy of the database to data/backups/
 
 Every member has a **personal secret link** (`/l/<random token>`). Opening it sets a secure session cookie for 180 days. Tip: on your phone, open the link and then choose "Add to Home Screen".
 
+- **See a link again:** players tap **My link** in the header; admins use **Show link** next to any member. Links made before v0.2 can't be shown, so make a new one once.
 - Lost phone or leaked link: Admin → **New link**. The old link and all existing sessions stop working.
 - Player leaves: **Deactivate** (history kept) or **Delete** (all their data removed).
 

@@ -1,4 +1,5 @@
 import http from 'node:http';
+import crypto from 'node:crypto';
 import { openDb } from '../src/db.js';
 import { createApp } from '../src/app.js';
 import { hash, newToken } from '../src/auth.js';
@@ -13,8 +14,10 @@ export async function startTestServer(opts = {}) {
   const basePath = opts.basePath || '';
   const origin = `http://127.0.0.1:${port}`;
   const baseUrl = origin + basePath;
+  const linkKey = opts.linkKey === undefined ? crypto.randomBytes(32) : opts.linkKey;
   server.on('request', createApp({ db, config: {
     baseUrl,
+    linkKey,
     loginRateMax: opts.loginRateMax ?? 1000,
     apiKeyRateMax: opts.apiKeyRateMax ?? 1000,
     passwordRateMax: opts.passwordRateMax ?? 1000,
@@ -55,7 +58,7 @@ export async function startTestServer(opts = {}) {
   }
 
   return {
-    db, baseUrl, basePath, origin, today, seasonStart, addMember, req, login,
+    db, baseUrl, basePath, origin, linkKey, today, seasonStart, addMember, req, login,
     close: () => new Promise((r) => server.close(r)),
   };
 }

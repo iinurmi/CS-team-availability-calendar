@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tx } from './db.js';
+import { decryptToken, encryptToken } from './linkcrypto.js';
 import {
   DUMMY_HASH, SESSION_COOKIE, SESSION_DAYS, hash, newToken, parseCookies, rateLimiter, sessionCookie, verifyPassword,
 } from './auth.js';
@@ -101,10 +102,18 @@ export function createApp({ db, config }) {
     return sessionCookie(sid, { secure: secureCookies, maxAgeSec: maxAge, path: cookiePath });
   }
 
+  const linkFor = (token) => `${baseUrl}/l/${token}`;
   function createLink(memberId) {
     const token = newToken();
-    q('UPDATE members SET link_hash = ? WHERE id = ?').run(hash(token), memberId);
-    return `${baseUrl}/l/${token}`;
+    const enc = config.linkKey ? encryptToken(token, config.linkKey) : null;
+    q('UPDATE members SET link_hash = ?, link_enc = ? WHERE id = ?').run(hash(token), enc, memberId);
+    return linkFor(token);
+  }
+  /** The member's current link, or null if it can't be shown (created before links were stored). */
+  function currentLink(memberId) {
+    const row = q('SELECT link_enc FROM members WHERE id = ?').get(memberId);
+    const token = decryptToken(row?.link_enc, config.linkKey);
+    return token ? linkFor(token) : null;
   }
 
   // ---------- data helpers ----------
@@ -192,6 +201,17 @@ export function createApp({ db, config }) {
   route('GET', '/api/me', (ctx) => {
     const m = requireMember(ctx);
     return { member: m, team: team(), today: today() };
+  });
+
+  // A member's own login link (to open the app on another device).
+  route('GET', '/api/me/link', (ctx) => {
+    const m = requireMember(ctx);
+    return { link: currentLink(m.id) };
+  });
+  // Make a new link for yourself. The old link stops working; logged-in devices stay logged in.
+  route('POST', '/api/me/link', (ctx) => {
+    const m = requireMember(ctx);
+    return { link: createLink(m.id) };
   });
 
   route('GET', '/api/seasons', (ctx) => {
@@ -328,6 +348,12 @@ export function createApp({ db, config }) {
       if (!b.active) q('DELETE FROM sessions WHERE member_id = ?').run(id);
     }
     return { member: q('SELECT id, name, role, active FROM members WHERE id = ?').get(id) };
+  });
+  route('GET', '/api/admin/members/:id/link', (ctx) => {
+    requireAdmin(ctx);
+    const id = Number(ctx.params.id);
+    if (!q('SELECT 1 FROM members WHERE id = ?').get(id)) throw new HttpError(404, 'member not found');
+    return { link: currentLink(id) };
   });
   route('POST', '/api/admin/members/:id/link', (ctx) => {
     requireAdmin(ctx);
