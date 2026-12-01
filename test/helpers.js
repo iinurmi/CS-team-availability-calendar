@@ -13,7 +13,13 @@ export async function startTestServer(opts = {}) {
   const basePath = opts.basePath || '';
   const origin = `http://127.0.0.1:${port}`;
   const baseUrl = origin + basePath;
-  server.on('request', createApp({ db, config: { baseUrl, loginRateMax: opts.loginRateMax ?? 1000, apiKeyRateMax: opts.apiKeyRateMax ?? 1000 } }));
+  server.on('request', createApp({ db, config: {
+    baseUrl,
+    loginRateMax: opts.loginRateMax ?? 1000,
+    apiKeyRateMax: opts.apiKeyRateMax ?? 1000,
+    passwordRateMax: opts.passwordRateMax ?? 1000,
+    passwordGlobalMax: opts.passwordGlobalMax ?? 1000,
+  } }));
 
   const today = todayIn('Europe/Helsinki');
   const seasonStart = addDays(today, -7);

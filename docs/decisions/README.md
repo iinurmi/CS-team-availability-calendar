@@ -13,6 +13,7 @@ Short notes on **why** the project is built the way it is, so nobody (human or A
 | [0003](0003-start-times-model.md) | Availability = match start times, stored per slot | Accepted |
 | [0004](0004-sqlite-single-file.md) | SQLite in one file, self-hosted with Docker | Accepted |
 | [0005](0005-sub-path-hosting.md) | The app can be hosted under a sub-path | Accepted |
+| [0006](0006-admin-password.md) | Optional admin password, set only from the server | Accepted |
 
 Template:
 

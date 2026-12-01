@@ -13,7 +13,7 @@ A mobile-first availability calendar for a CS2 team. Public GitHub repo, self-ho
 - `npm run dev`: local server with auto-reload, at http://localhost:3000
 - `npm test`: security and logic tests (must pass before every commit)
 - `npm run docker:test`: builds and checks the production image (needs Docker Desktop)
-- `npm run create-admin -- "Nick"` / `npm run seed-demo` / `npm run backup`
+- `npm run create-admin -- "Nick"` / `npm run set-password -- "Nick" --generate` / `npm run seed-demo` / `npm run backup`
 
 ## Workflow for every change
 1. Make the change. Keep the UI usable at phone width (375px).
@@ -31,6 +31,7 @@ When the user wants to publish a version or update the server, use the **release
 ## Rules that must not break
 - Players may only edit **their own** availability, and only for today and later. Admins can edit anyone.
 - API keys are **read-only** and only valid on `/api/v1/*`.
+- Admin passwords can only be set from the server CLI (never via the web API or `.env`), only for admins, and are stored as scrypt hashes.
 - Store tokens and keys only as hashes. Never log or print them, except the one-time link or key shown to the admin.
 - Database changes go into a **new** migration at the end of `MIGRATIONS` in `src/db.js`. Never edit an old one.
 - Never commit `data/`, `.env` or real player data. The repo is public.

@@ -111,6 +111,11 @@ async function boot() {
   $('teamName').textContent = S.team.name;
   $('who').textContent = S.me.name + (S.me.role === 'admin' ? ' · admin' : '');
   $('tabs').hidden = false;
+  $('logout').hidden = false;
+  $('logout').addEventListener('click', async () => {
+    try { await api('POST', '/api/logout'); } catch {}
+    location.replace(location.pathname);
+  });
   $('adminTab').hidden = S.me.role !== 'admin';
   for (const b of $('tabs').querySelectorAll('button')) b.addEventListener('click', () => setTab(b.dataset.tab));
   history.replaceState(null, '', location.pathname);
@@ -167,8 +172,38 @@ function renderLogin() {
     h('div', { class: 'empty' },
       h('h1', { text: invalid ? 'That link is not valid anymore' : 'Open your personal link' }),
       h('p', { text: 'Each player has a personal login link. Ask your team admin for yours, open it on your phone, then "Add to Home Screen".' }),
+      adminLoginForm(),
     ),
   );
+}
+
+// Admin password login (only works for admins who have set a password on the server).
+function adminLoginForm() {
+  const name = h('input', { type: 'text', autocomplete: 'username', maxlength: 64, required: true, 'aria-label': 'Admin nickname' });
+  const pw = h('input', { type: 'password', autocomplete: 'current-password', maxlength: 200, required: true, 'aria-label': 'Password' });
+  const msg = h('p', { class: 'hint' });
+  const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Log in');
+  const form = h('form', { class: 'card loginform', onsubmit: async (e) => {
+    e.preventDefault();
+    btn.disabled = true;
+    msg.textContent = '';
+    try {
+      await api('POST', '/api/login', { name: name.value, password: pw.value });
+      pw.value = '';
+      location.replace(location.pathname);
+    } catch (err) {
+      msg.textContent = err.message;
+      pw.value = '';
+      pw.focus();
+    } finally {
+      btn.disabled = false;
+    }
+  } },
+    h('label', { text: 'Admin nickname' }), name,
+    h('label', { text: 'Password' }), pw,
+    msg,
+    h('div', { class: 'row' }, h('span', { class: 'spacer' }), btn));
+  return h('details', { class: 'adminlogin' }, h('summary', { text: 'Admin login with password' }), form);
 }
 function renderError(e) {
   $('main').replaceChildren(h('div', { class: 'empty' }, h('h1', { text: 'Something went wrong' }), h('p', { text: e.message })));
@@ -403,7 +438,10 @@ async function adminView() {
       const slot = h('div', { class: 'linkslot' });
       if (pending && pending.id === m.id) afterRender.push(() => linkBox(m.name, pending.link, slot));
       return h('div', { class: 'member' + (m.active ? '' : ' inactive') },
-        h('span', { class: 'nm', text: m.name + (m.role === 'admin' ? ' ★' : '') }),
+        h('span', { class: 'nm', text: m.name + (m.role === 'admin' ? ' ★' : '') + (m.has_password ? ' 🔑' : '') }),
+        m.has_password ? confirmButton('Password off', 'Turn off password?', 'btn small', run(async () => {
+          await api('PATCH', `/api/admin/members/${m.id}`, { password_off: true }); render();
+        })) : null,
         m.active && confirmButton('New link', 'Old link stops working. Sure?', 'btn small', run(async () => {
           const r = await api('POST', `/api/admin/members/${m.id}/link`); linkBox(m.name, r.link, slot);
         })),

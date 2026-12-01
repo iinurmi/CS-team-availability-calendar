@@ -13,9 +13,12 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 ## [Unreleased]
 
 ### Added
+- **Admin password login (optional).** Admins can log in with nickname + password as well as their link. The password is set on the server with `set-password "Nick" --generate` and saved in a password manager. It needs at least 16 characters, is stored as a slow scrypt hash, and login attempts are rate limited. ⚠️ Deploy: this adds a database migration (runs automatically on start; back up first).
+- **Log out** button in the header.
 - The app can now run under a path, e.g. `https://example.fi/cs-kalenteri`, as well as on its own subdomain. Put the path in `BASE_URL`. ⚠️ Deploy: set `BASE_URL` to the final address before inviting players, because changing it later means sending everyone new login links.
 
 ### Fixed
+- The bottom tabs no longer show on the login screen.
 - HEAD requests (used by uptime monitors such as UptimeRobot) now get the same answer as a normal page load, instead of "404 not found".
 
 ### Changed

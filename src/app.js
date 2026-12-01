@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tx } from './db.js';
-import { SESSION_COOKIE, SESSION_DAYS, hash, newToken, parseCookies, rateLimiter, sessionCookie } from './auth.js';
+import {
+  DUMMY_HASH, SESSION_COOKIE, SESSION_DAYS, hash, newToken, parseCookies, rateLimiter, sessionCookie, verifyPassword,
+} from './auth.js';
 import {
   HttpError, bad, addDays, buildOverview, cleanName, isDate, isTime, isValidTimezone,
   isoWeekday, seasonRow, todayIn, validateSeason,
@@ -45,6 +47,8 @@ export function createApp({ db, config }) {
   const secureCookies = config.cookieSecure ?? baseUrl.startsWith('https://');
   const loginLimiter = rateLimiter({ windowMs: 15 * 60 * 1000, max: config.loginRateMax ?? 20 });
   const apiKeyLimiter = rateLimiter({ windowMs: 15 * 60 * 1000, max: config.apiKeyRateMax ?? 30 });
+  const passwordIpLimiter = rateLimiter({ windowMs: 15 * 60 * 1000, max: config.passwordRateMax ?? 5 });
+  const passwordGlobalLimiter = rateLimiter({ windowMs: 60 * 60 * 1000, max: config.passwordGlobalMax ?? 30 });
 
   const q = (sql) => db.prepare(sql);
   const team = () => q('SELECT name, min_players, timezone FROM team WHERE id = 1').get();
@@ -87,6 +91,15 @@ export function createApp({ db, config }) {
     if (m.role !== 'admin') throw new HttpError(403, 'admin only');
     return m;
   };
+
+  /** Create a session for a member and return the Set-Cookie header value. */
+  function startSession(memberId) {
+    const sid = newToken();
+    const maxAge = SESSION_DAYS * 86400;
+    q('INSERT INTO sessions (id_hash, member_id, expires_at) VALUES (?, ?, ?)').run(hash(sid), memberId, Date.now() + maxAge * 1000);
+    q('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+    return sessionCookie(sid, { secure: secureCookies, maxAgeSec: maxAge, path: cookiePath });
+  }
 
   function createLink(memberId) {
     const token = newToken();
@@ -146,16 +159,27 @@ export function createApp({ db, config }) {
       res.writeHead(302, { Location: `${home}?login=invalid`, 'Cache-Control': 'no-store' });
       return res.end();
     }
-    const sid = newToken();
-    const maxAge = SESSION_DAYS * 86400;
-    q('INSERT INTO sessions (id_hash, member_id, expires_at) VALUES (?, ?, ?)').run(hash(sid), m.id, Date.now() + maxAge * 1000);
-    q('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
-    res.writeHead(302, {
-      Location: home,
-      'Set-Cookie': sessionCookie(sid, { secure: secureCookies, maxAgeSec: maxAge, path: cookiePath }),
-      'Cache-Control': 'no-store',
-    });
+    res.writeHead(302, { Location: home, 'Set-Cookie': startSession(m.id), 'Cache-Control': 'no-store' });
     res.end();
+  });
+
+  // Admin password login (optional; set with `cli.js set-password`). Body: { name, password }
+  route('POST', '/api/login', (ctx, res) => {
+    const ip = clientIp(ctx.req);
+    // Per-address limit, plus a total limit so many addresses together can't guess either.
+    if (!passwordIpLimiter(ip) || !passwordGlobalLimiter('all')) {
+      throw new HttpError(429, 'too many login attempts, try again later');
+    }
+    const { name, password } = ctx.body;
+    if (typeof name !== 'string' || typeof password !== 'string' || name.length > 64 || password.length > 200) {
+      throw new HttpError(401, 'wrong name or password');
+    }
+    const m = q("SELECT id, password_hash FROM members WHERE name = ? AND active = 1 AND role = 'admin'").get(name.trim());
+    // Always run the slow check, so the response time doesn't reveal whether the name exists.
+    const ok = verifyPassword(password, m?.password_hash || DUMMY_HASH) && Boolean(m?.password_hash);
+    if (!ok) throw new HttpError(401, 'wrong name or password');
+    res.setHeader('Set-Cookie', startSession(m.id));
+    return { ok: true };
   });
 
   route('POST', '/api/logout', (ctx, res) => {
@@ -253,7 +277,11 @@ export function createApp({ db, config }) {
   // ---------- admin ----------
   route('GET', '/api/admin/members', (ctx) => {
     requireAdmin(ctx);
-    return { members: q('SELECT id, name, role, active, created_at FROM members ORDER BY active DESC, name').all() };
+    return {
+      members: q(
+        'SELECT id, name, role, active, created_at, password_hash IS NOT NULL AS has_password FROM members ORDER BY active DESC, name',
+      ).all(),
+    };
   });
   route('POST', '/api/admin/members', (ctx) => {
     requireAdmin(ctx);
@@ -287,6 +315,12 @@ export function createApp({ db, config }) {
     if (b.role !== undefined) {
       if (!['admin', 'player'].includes(b.role)) throw bad('role must be admin or player');
       q('UPDATE members SET role = ? WHERE id = ?').run(b.role, id);
+      // A demoted admin loses their password, so a later promotion doesn't revive an old one.
+      if (b.role === 'player') q('UPDATE members SET password_hash = NULL WHERE id = ?').run(id);
+    }
+    if (b.password_off === true) {
+      // Admins can turn off a password from the app. Setting one requires server access (cli.js).
+      q('UPDATE members SET password_hash = NULL WHERE id = ?').run(id);
     }
     if (b.active !== undefined) {
       if (typeof b.active !== 'boolean') throw bad('active must be true/false');

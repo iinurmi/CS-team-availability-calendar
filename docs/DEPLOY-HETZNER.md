@@ -88,6 +88,11 @@ Every line should show ✅. **Don't run `docker compose up` yet.** Without a wor
    ```
 
 4. Open the printed link on your phone, then add your players in the Admin tab.
+5. Optional: give yourself an admin password too, as a backup way in. Save the printed password in your password manager:
+
+   ```bash
+   docker compose exec app node --disable-warning=ExperimentalWarning src/cli.js set-password "YourNick" --generate
+   ```
 
 ## 5. Update to a new version
 

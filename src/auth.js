@@ -47,3 +47,53 @@ export function rateLimiter({ windowMs, max }) {
     return e.count <= max;
   };
 }
+
+// ---------- admin passwords ----------
+// scrypt is deliberately slow and memory-hard, so stolen hashes are expensive to crack.
+const SCRYPT_N = 32768;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const scryptOpts = (N, r, p) => ({ N, r, p, maxmem: 256 * N * r });
+
+export function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const key = crypto.scryptSync(password, salt, 32, scryptOpts(SCRYPT_N, SCRYPT_R, SCRYPT_P));
+  return ['scrypt', SCRYPT_N, SCRYPT_R, SCRYPT_P, salt.toString('base64url'), key.toString('base64url')].join('$');
+}
+
+export function verifyPassword(password, stored) {
+  const parts = String(stored || '').split('$');
+  if (parts.length !== 6 || parts[0] !== 'scrypt') return false;
+  const [N, r, p] = parts.slice(1, 4).map(Number);
+  const expected = Buffer.from(parts[5], 'base64url');
+  const key = crypto.scryptSync(String(password), Buffer.from(parts[4], 'base64url'), expected.length, scryptOpts(N, r, p));
+  return crypto.timingSafeEqual(key, expected);
+}
+
+/** Checked when the name doesn't exist, so response time doesn't reveal which names are valid. */
+export const DUMMY_HASH = hashPassword(newToken());
+
+/** Returns a reason the password is too weak, or null when it is fine. */
+export function passwordProblem(password, { name = '' } = {}) {
+  if (typeof password !== 'string') return 'password is required';
+  if (password.length < 16) return 'use at least 16 characters (tip: use --generate)';
+  if (password.length > 200) return 'password is too long';
+  if (new Set(password).size < 8) return 'use more different characters';
+  const lower = password.toLowerCase();
+  for (const bad of ['password', 'salasana', 'qwerty', '123456', 'counterstrike', name.toLowerCase()]) {
+    if (bad.length >= 4 && lower.includes(bad)) return `don't include "${bad}"`;
+  }
+  return null;
+}
+
+/** Strong random password: 4 groups of 6 letters/digits (about 140 bits), easy to copy. */
+export function generatePassword() {
+  const abc = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const groups = [];
+  for (let g = 0; g < 4; g++) {
+    let s = '';
+    for (let i = 0; i < 6; i++) s += abc[crypto.randomInt(abc.length)];
+    groups.push(s);
+  }
+  return groups.join('-');
+}

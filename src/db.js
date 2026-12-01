@@ -59,6 +59,10 @@ const MIGRATIONS = [
     last_used_at TEXT
   );
   `,
+  // v2: optional admin password (scrypt hash, see auth.js). NULL = password login off for that member.
+  `
+  ALTER TABLE members ADD COLUMN password_hash TEXT;
+  `,
 ];
 
 export function openDb(file) {

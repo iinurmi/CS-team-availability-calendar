@@ -12,6 +12,7 @@
     "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
     "create-admin": "node --disable-warning=ExperimentalWarning src/cli.js create-admin",
+    "set-password": "node --disable-warning=ExperimentalWarning src/cli.js set-password",
     "seed-demo": "node --disable-warning=ExperimentalWarning src/cli.js seed-demo",
     "backup": "node --disable-warning=ExperimentalWarning src/cli.js backup",
     "docker:test": "bash scripts/docker-smoke-test.sh",
