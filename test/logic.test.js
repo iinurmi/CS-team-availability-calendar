@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildOverview, isDate, mondayOf, seasonDates, validateSeason } from '../src/logic.js';
+import { startTestServer } from './helpers.js';
+import { addDays } from '../src/logic.js';
+
+test('date helpers', () => {
+  assert.ok(isDate('2026-08-03'));
+  assert.ok(!isDate('2026-02-30'));
+  assert.equal(mondayOf('2026-08-09'), '2026-08-03'); // Sunday -> Monday
+});
+
+test('season validation', () => {
+  const s = validateSeason({ name: 'Fall', start_date: '2026-08-03', end_date: '2026-11-30', slot_times: ['21:00', '19:00'] });
+  assert.deepEqual(s.slot_times, ['19:00', '21:00']);
+  assert.throws(() => validateSeason({ name: 'x', start_date: '2026-08-03', end_date: '2026-01-01' }));
+  assert.throws(() => validateSeason({ name: 'x', start_date: '2026-01-01', end_date: '2027-12-01' }));
+});
+
+test('season dates respect weekdays', () => {
+  const s = { start_date: '2026-08-03', end_date: '2026-08-16', weekdays: [7], slot_times: ['20:00'] };
+  assert.deepEqual(seasonDates(s), ['2026-08-09', '2026-08-16']);
+});
+
+test('overview counts players and finds best slots', () => {
+  const season = { start_date: '2026-08-03', end_date: '2026-08-03', weekdays: [1], slot_times: ['19:00', '20:00'] };
+  const members = [1, 2, 3].map((id) => ({ id, name: 'P' + id }));
+  const rows = [
+    { member_id: 1, date: '2026-08-03', time: '20:00', status: 'yes' },
+    { member_id: 2, date: '2026-08-03', time: '20:00', status: 'yes' },
+    { member_id: 2, date: '2026-08-03', time: '19:00', status: 'no' },
+  ];
+  const ov = buildOverview({ season, members, rows, from: '2026-08-03', to: '2026-08-03', minPlayers: 2 });
+  assert.equal(ov.days[0].slots[1].count, 2);
+  assert.deepEqual(ov.days[0].not_answered, ['P3']);
+  assert.equal(ov.best_slots[0].time, '20:00');
+});
+
+test('admin season lifecycle: create, edit, overlap rejected', async () => {
+  const t = await startTestServer();
+  try {
+    const admin = t.addMember('Boss', 'admin');
+    const c = await t.login(admin);
+    const start = addDays(t.seasonStart, 200);
+    const created = await t.req('POST', '/api/admin/seasons', { cookie: c, body: { name: 'Next', start_date: start, end_date: addDays(start, 110) } });
+    assert.equal(created.status, 200, created.text);
+    const id = created.json.season.id;
+    const edited = await t.req('PATCH', `/api/admin/seasons/${id}`, { cookie: c, body: { slot_times: ['20:00', '21:00'], weekdays: [5, 6, 7] } });
+    assert.deepEqual(edited.json.season.slot_times, ['20:00', '21:00']);
+    const overlap = await t.req('POST', '/api/admin/seasons', { cookie: c, body: { name: 'Clash', start_date: addDays(start, 10), end_date: addDays(start, 20) } });
+    assert.equal(overlap.status, 409);
+  } finally {
+    await t.close();
+  }
+});

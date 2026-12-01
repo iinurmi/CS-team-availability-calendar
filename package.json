@@ -1,0 +1,21 @@
+{
+  "name": "cs-team-calendar",
+  "version": "0.1.0",
+  "description": "Mobile-first availability calendar for a Counter-Strike team. Zero dependencies, self-hostable.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "create-admin": "node --disable-warning=ExperimentalWarning src/cli.js create-admin",
+    "seed-demo": "node --disable-warning=ExperimentalWarning src/cli.js seed-demo",
+    "backup": "node --disable-warning=ExperimentalWarning src/cli.js backup",
+    "docker:test": "bash scripts/docker-smoke-test.sh",
+    "docker:local": "docker compose -f docker-compose.local.yml up --build"
+  },
+  "license": "MIT"
+}

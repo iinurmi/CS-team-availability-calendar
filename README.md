@@ -1,0 +1,81 @@
+# CS Team Calendar
+
+A mobile-first availability calendar for a Counter-Strike team. Players mark which **match start times** work for them, and the team sees right away which slots have enough players.
+
+- **Fast on a phone:** tap the earliest start time that works and the later times fill in automatically. Use "Pick one" to choose single times (for example 18–19 works, 20 doesn't).
+- **Team view:** a heat map per day with player counts, who is available, who hasn't answered yet, and the best slots of the week.
+- **Admin:** add, deactivate and delete members, send personal login links, create and edit seasons (dates, game days, start times), set how many players are needed.
+- **AI / bot ready:** a read-only JSON API with API keys (`/api/v1/overview`, `/api/v1/reminders`) for reminder bots or an AI assistant.
+- **Zero dependencies:** Node.js 22 standard library only (built-in SQLite). Nothing to `npm install`, small attack surface.
+- **Easy to move:** everything is in one file, `data/calendar.db`. To move to a new server, copy that file.
+
+## Run on your laptop
+
+Requires Node.js 22.13 or newer (`node -v`).
+
+```bash
+npm run seed-demo              # optional: demo season + 7 fake players
+npm run create-admin -- "YourNick"   # prints YOUR personal login link
+npm start                      # http://localhost:3000
+```
+
+Open the printed link. It logs you in and sends you to the calendar. Add your teammates in the **Admin** tab; each one gets their own link.
+
+To use it from your phone on the same Wi-Fi: `HOST=0.0.0.0 BASE_URL=http://<laptop-ip>:3000 npm start`, then create links again so they contain that address.
+
+```bash
+npm test        # security + logic tests
+npm run backup  # consistent copy of the database to data/backups/
+```
+
+## How login works
+
+Every member has a **personal secret link** (`/l/<random token>`). Opening it sets a secure session cookie for 180 days. Tip: on your phone, open the link and then choose "Add to Home Screen".
+
+- Lost phone or leaked link: Admin → **New link**. The old link and all existing sessions stop working.
+- Player leaves: **Deactivate** (history kept) or **Delete** (all their data removed).
+
+## Seasons
+
+Admin → Seasons → **New season**. Pick start and end dates (max 200 days), game days and start times. Seasons can't overlap. You can edit dates and times at any point. Answers for times you remove stay hidden in the database.
+
+## API for bots and AI
+
+Create a key in Admin → API keys, then:
+
+```bash
+curl -H "Authorization: Bearer <key>" https://your-domain/api/v1/reminders?days=7
+curl -H "Authorization: Bearer <key>" "https://your-domain/api/v1/overview?from=2026-08-03&to=2026-08-09"
+```
+
+See [docs/API.md](docs/API.md) for the response format.
+
+## Test the Docker image locally
+
+Before deploying, check the production image on your own computer:
+
+1. Install **Docker Desktop** from <https://www.docker.com/products/docker-desktop/> (on a Mac, pick Apple Silicon or Intel), open it and wait until it says "running".
+2. Run the automatic check. It builds the image, starts it on port 3001, tests login, security headers, non-root user, read-only files and data surviving a restart, then removes everything:
+
+   ```bash
+   npm run docker:test
+   ```
+
+3. To click around in the Docker version yourself: `npm run docker:local`, then `docker compose -f docker-compose.local.yml exec app node src/cli.js create-admin "YourNick"` in another terminal, and open the printed link (http://localhost:3001). Stop with `Ctrl+C`.
+
+The same check also runs on GitHub Actions on every push.
+
+## Deploy
+
+See [docs/DEPLOY-HETZNER.md](docs/DEPLOY-HETZNER.md) (Docker and Caddy, with automatic HTTPS). The same steps work on any Linux server.
+
+## Roadmap ideas
+
+- Public read-only share link for opponents (only shows slots with enough players)
+- Book a match slot and show it in the calendar
+- Discord reminder bot using `/api/v1/reminders`
+- Discord bot to schedule matches
+
+## Security
+
+See [SECURITY.md](SECURITY.md).

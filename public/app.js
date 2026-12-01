@@ -1,0 +1,486 @@
+// Frontend: plain JS, no build step. All user data goes into the DOM via textContent (never innerHTML) to avoid XSS.
+
+const WD = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const WD_LONG = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const ALL_TIMES = [];
+for (let h = 12; h <= 23; h++) for (const m of ['00', '30']) ALL_TIMES.push(`${String(h).padStart(2, '0')}:${m}`);
+
+const S = {
+  me: null, team: null, today: null,
+  seasons: [], seasonId: null, weekStart: null,
+  tab: 'my', editMemberId: null, members: [],
+  myDays: {}, overview: null, pick: new Set(), openCell: null,
+};
+
+// ---------- tiny helpers ----------
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+const $ = (id) => document.getElementById(id);
+let toastTimer;
+function toast(msg, err = false) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.className = 'toast'), err ? 3500 : 1400);
+}
+async function api(method, url, body) {
+  const res = await fetch(url, {
+    method,
+    credentials: 'same-origin',
+    headers: body !== undefined || method !== 'GET' ? { 'Content-Type': 'application/json' } : {},
+    body: body !== undefined ? JSON.stringify(body) : method !== 'GET' ? '{}' : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const e = new Error(data.error || `HTTP ${res.status}`);
+    e.status = res.status;
+    throw e;
+  }
+  return data;
+}
+const addDays = (d, n) => {
+  const x = new Date(d + 'T00:00:00Z');
+  x.setUTCDate(x.getUTCDate() + n);
+  return x.toISOString().slice(0, 10);
+};
+const isoWd = (d) => ((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7) + 1;
+const mondayOf = (d) => addDays(d, 1 - isoWd(d));
+const fmt = (d) => `${+d.slice(8, 10)}.${+d.slice(5, 7)}.`;
+function weekNo(d) {
+  const t = new Date(d + 'T00:00:00Z');
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return Math.ceil(((t - y) / 86400000 + 1) / 7);
+}
+const season = () => S.seasons.find((s) => s.id === S.seasonId);
+function weekDates() {
+  const s = season();
+  if (!s) return [];
+  const out = [];
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(S.weekStart, i);
+    if (d >= s.start_date && d <= s.end_date && s.weekdays.includes(isoWd(d))) out.push(d);
+  }
+  return out;
+}
+// Two-tap confirmation instead of window.confirm() (which in-app browsers / home-screen apps often block).
+function confirmButton(label, sureLabel, cls, action) {
+  let armed = false;
+  let timer;
+  const b = h('button', { type: 'button', class: cls, onclick: (e) => {
+    if (!armed) {
+      armed = true;
+      b.textContent = sureLabel;
+      b.classList.add('armed');
+      timer = setTimeout(() => { armed = false; b.textContent = label; b.classList.remove('armed'); }, 4000);
+      return;
+    }
+    clearTimeout(timer);
+    armed = false;
+    b.textContent = label;
+    b.classList.remove('armed');
+    action(e);
+  } }, label);
+  return b;
+}
+const canEdit = (d) => S.me.role === 'admin' || d >= S.today;
+
+// ---------- boot ----------
+async function boot() {
+  try {
+    const me = await api('GET', '/api/me');
+    Object.assign(S, { me: me.member, team: me.team, today: me.today });
+  } catch (e) {
+    if (e.status === 401) return renderLogin();
+    return renderError(e);
+  }
+  $('teamName').textContent = S.team.name;
+  $('who').textContent = S.me.name + (S.me.role === 'admin' ? ' · admin' : '');
+  $('tabs').hidden = false;
+  $('adminTab').hidden = S.me.role !== 'admin';
+  for (const b of $('tabs').querySelectorAll('button')) b.addEventListener('click', () => setTab(b.dataset.tab));
+  history.replaceState(null, '', '/');
+  await loadSeasons();
+  setTab(location.hash === '#team' ? 'team' : 'my');
+}
+
+async function loadSeasons(keepWeek = false) {
+  const r = await api('GET', '/api/seasons');
+  S.seasons = r.seasons;
+  if (!S.seasons.some((s) => s.id === S.seasonId)) S.seasonId = r.current_id;
+  const s = season();
+  if (s && (!keepWeek || !S.weekStart)) {
+    const anchor = S.today < s.start_date ? s.start_date : S.today > s.end_date ? s.start_date : S.today;
+    S.weekStart = mondayOf(anchor);
+  }
+}
+
+function setTab(tab) {
+  S.tab = tab;
+  window.scrollTo(0, 0);
+  for (const b of $('tabs').querySelectorAll('button')) b.classList.toggle('active', b.dataset.tab === tab);
+  render();
+}
+
+async function render() {
+  const main = $('main');
+  try {
+    if (S.tab === 'admin') return main.replaceChildren(await adminView());
+    if (!season()) return main.replaceChildren(noSeason());
+    await loadWeekData();
+    main.replaceChildren(S.tab === 'my' ? myView() : teamView());
+  } catch (e) {
+    renderError(e);
+  }
+}
+
+async function loadWeekData() {
+  const s = season();
+  const from = S.weekStart;
+  const to = addDays(S.weekStart, 6);
+  const memberQ = S.editMemberId ? `&member_id=${S.editMemberId}` : '';
+  const [my, ov] = await Promise.all([
+    api('GET', `/api/my?season=${s.id}${memberQ}`),
+    api('GET', `/api/overview?season=${s.id}&from=${from}&to=${to}`),
+  ]);
+  S.myDays = my.days;
+  S.overview = ov;
+}
+
+function renderLogin() {
+  const invalid = new URLSearchParams(location.search).get('login') === 'invalid';
+  $('main').replaceChildren(
+    h('div', { class: 'empty' },
+      h('h1', { text: invalid ? 'That link is not valid anymore' : 'Open your personal link' }),
+      h('p', { text: 'Each player has a personal login link. Ask your team admin for yours, open it on your phone, then "Add to Home Screen".' }),
+    ),
+  );
+}
+function renderError(e) {
+  $('main').replaceChildren(h('div', { class: 'empty' }, h('h1', { text: 'Something went wrong' }), h('p', { text: e.message })));
+}
+function noSeason() {
+  return h('div', { class: 'empty' },
+    h('h1', { text: 'No season yet' }),
+    h('p', { text: S.me.role === 'admin' ? 'Create the first season in the Admin tab.' : 'Your admin has not created a season yet.' }),
+  );
+}
+
+// ---------- week navigation (shared) ----------
+function weekNav() {
+  const s = season();
+  const prevOk = addDays(S.weekStart, -1) >= s.start_date;
+  const nextOk = addDays(S.weekStart, 7) <= s.end_date;
+  const go = (n) => { S.weekStart = addDays(S.weekStart, 7 * n); S.openCell = null; render(); };
+  const isThisWeek = mondayOf(S.today) === S.weekStart;
+  return h('div', { class: 'weeknav' },
+    h('button', { class: 'iconbtn', 'aria-label': 'Previous week', disabled: !prevOk, onclick: () => go(-1) }, '‹'),
+    h('div', { class: 'label' },
+      `Week ${weekNo(S.weekStart)}${isThisWeek ? ' · this week' : ''}`,
+      h('small', { text: `${fmt(S.weekStart)} – ${fmt(addDays(S.weekStart, 6))} · ${s.name}` }),
+    ),
+    h('button', { class: 'iconbtn', 'aria-label': 'Next week', disabled: !nextOk, onclick: () => go(1) }, '›'),
+  );
+}
+
+// ---------- My times ----------
+function dayState(date) {
+  const s = season();
+  const d = S.myDays[date];
+  if (!d) return { kind: 'none', yes: [] };
+  const yes = s.slot_times.filter((t) => d[t] === 'yes');
+  if (!yes.length) return { kind: 'no', yes };
+  const first = s.slot_times.indexOf(yes[0]);
+  const contiguousToEnd = s.slot_times.slice(first).every((t) => d[t] === 'yes');
+  return { kind: contiguousToEnd ? 'from' : 'custom', yes };
+}
+
+async function saveDays(days) {
+  const prev = structuredClone(S.myDays);
+  const s = season();
+  for (const { date, available } of days) {
+    if (available === null) delete S.myDays[date];
+    else S.myDays[date] = Object.fromEntries(s.slot_times.map((t) => [t, available.includes(t) ? 'yes' : 'no']));
+  }
+  $('main').replaceChildren(myView());
+  try {
+    const body = { days };
+    if (S.editMemberId) body.member_id = S.editMemberId;
+    await api('PUT', '/api/my', body);
+    toast('Saved ✓');
+    S.overview = await api('GET', `/api/overview?season=${s.id}&from=${S.weekStart}&to=${addDays(S.weekStart, 6)}`);
+    if (S.tab === 'my') $('main').replaceChildren(myView());
+  } catch (e) {
+    S.myDays = prev;
+    $('main').replaceChildren(myView());
+    toast(e.message, true);
+  }
+}
+
+function myView() {
+  const s = season();
+  const dates = weekDates();
+  const ovByDate = Object.fromEntries((S.overview?.days || []).map((d) => [d.date, d]));
+  const wrap = h('div');
+
+  if (S.me.role === 'admin' && S.members.length === 0) {
+    api('GET', '/api/admin/members').then((r) => { S.members = r.members.filter((m) => m.active); if (S.tab === 'my') $('main').replaceChildren(myView()); }).catch(() => {});
+  }
+  if (S.me.role === 'admin' && S.members.length) {
+    const sel = h('select', { 'aria-label': 'Edit availability of', onchange: (e) => { S.editMemberId = Number(e.target.value) === S.me.id ? null : Number(e.target.value); render(); } },
+      S.members.map((m) => h('option', { value: m.id, selected: (S.editMemberId || S.me.id) === m.id }, m.id === S.me.id ? `${m.name} (me)` : m.name)));
+    wrap.append(h('label', { text: 'Editing availability of' }), sel);
+  }
+
+  wrap.append(weekNav());
+  wrap.append(h('p', { class: 'hint', text: 'Tap the earliest start time that works, later times fill in automatically. Use “Pick one” to choose single times. Numbers show how many players are available.' }));
+
+  const upcoming = dates.filter((d) => d >= S.today);
+  const unanswered = upcoming.filter((d) => !S.myDays[d]);
+  const prevWeekHasData = dates.some((d) => S.myDays[addDays(d, -7)]);
+  wrap.append(h('div', { class: 'row weekactions' },
+    prevWeekHasData && h('button', { class: 'btn small', onclick: () => {
+      const days = upcoming.flatMap((d) => {
+        const p = S.myDays[addDays(d, -7)];
+        return p ? [{ date: d, available: s.slot_times.filter((t) => p[t] === 'yes') }] : [];
+      });
+      if (days.length) saveDays(days);
+    } }, '⧉ Copy last week'),
+    unanswered.length > 0 && h('button', { class: 'btn small', onclick: () => saveDays(unanswered.map((d) => ({ date: d, available: [] }))) }, `✕ Rest of week: can't play (${unanswered.length})`),
+  ));
+
+  if (!dates.length) wrap.append(h('div', { class: 'empty', text: 'No game days this week.' }));
+
+  for (const date of dates) {
+    const st = dayState(date);
+    const editable = canEdit(date);
+    const picking = S.pick.has(date);
+    const status =
+      st.kind === 'none' ? h('span', { class: 'badge todo', text: 'Not filled' })
+        : st.kind === 'no' ? h('span', { class: 'badge', text: "Can't play" })
+        : st.kind === 'from' ? h('span', { class: 'badge ok', text: `From ${st.yes[0]}` })
+        : h('span', { class: 'badge ok', text: `${st.yes.length} slots` });
+
+    const tools = editable ? h('div', { class: 'tools' },
+      h('button', { class: 'btn small' + (picking ? ' on' : ''), 'aria-pressed': picking ? 'true' : 'false', onclick: () => { picking ? S.pick.delete(date) : S.pick.add(date); $('main').replaceChildren(myView()); } }, 'Pick one'),
+      h('button', { class: 'btn small', 'aria-label': `Can't play ${date}`, onclick: () => saveDays([{ date, available: [] }]) }, '✕'),
+      st.kind !== 'none' && h('button', { class: 'btn small', 'aria-label': `Clear ${date}`, onclick: () => saveDays([{ date, available: null }]) }, '↺'),
+    ) : null;
+
+    const ov = ovByDate[date];
+    const slots = h('div', { class: 'slots' },
+      s.slot_times.map((t, i) => {
+        const v = S.myDays[date]?.[t];
+        const count = ov?.slots.find((x) => x.time === t)?.count ?? 0;
+        return h('button', {
+          class: 'slot' + (v === 'yes' ? ' yes' : v === 'no' ? ' no' : ''),
+          disabled: !editable,
+          'aria-label': `${date} ${t}: ${v === 'yes' ? 'available' : v === 'no' ? 'not available' : 'not answered'}`,
+          onclick: () => {
+            let available;
+            if (picking) {
+              const cur = new Set(st.yes);
+              cur.has(t) ? cur.delete(t) : cur.add(t);
+              available = s.slot_times.filter((x) => cur.has(x));
+            } else {
+              available = s.slot_times.slice(i);
+            }
+            saveDays([{ date, available }]);
+          },
+        }, h('span', { class: 't', text: t }), h('span', { class: 'c', text: `${count}/${S.team.min_players}` }));
+      }),
+    );
+
+    wrap.append(h('div', { class: 'card' + (date < S.today ? ' past' : '') + (date === S.today ? ' today' : '') },
+      h('div', { class: 'dayhead' }, h('span', { class: 'd', text: `${WD[isoWd(date)]} ${fmt(date)}` }), status, tools),
+      slots,
+    ));
+  }
+  return wrap;
+}
+
+// ---------- Team ----------
+function teamView() {
+  const s = season();
+  const ov = S.overview;
+  const min = ov.min_players;
+  const wrap = h('div', {}, weekNav());
+
+  const best = ov.best_slots.slice(0, 8);
+  wrap.append(h('h2', { text: best.length ? `Slots with ${min}+ players` : `No slot with ${min}+ players yet this week` }));
+  if (best.length) {
+    wrap.append(h('div', { class: 'best' }, best.map((b) => h('span', { class: 'pill' }, h('b', { text: `${WD[isoWd(b.date)]} ${fmt(b.date)} ${b.time}` }), ` · ${b.count}`))));
+  }
+
+  for (const day of ov.days) {
+    const grid = h('div', { class: 'heat' });
+    grid.style.gridTemplateColumns = `repeat(${s.slot_times.length}, 1fr)`;
+    for (const slot of day.slots) {
+      const lvl = slot.count >= min ? 'l3' : slot.count >= min - 1 ? 'l2' : slot.count > 0 ? 'l1' : '';
+      const key = `${day.date}|${slot.time}`;
+      grid.append(h('button', {
+        class: `cell ${lvl}${S.openCell === key ? ' sel' : ''}`,
+        'aria-label': `${day.date} ${slot.time}: ${slot.count} available`,
+        onclick: () => { S.openCell = S.openCell === key ? null : key; $('main').replaceChildren(teamView()); },
+      }, h('span', { class: 'n', text: slot.count }), h('span', { class: 't', text: slot.time })));
+    }
+    const open = day.slots.find((x) => S.openCell === `${day.date}|${x.time}`);
+    const details = h('div', { class: 'names' },
+      open && h('div', {}, h('b', { text: `${open.time} available (${open.count}): ` }), open.available.join(', ') || '–'),
+      day.not_answered.length > 0 && h('div', {}, h('b', { text: 'Not answered: ' }), day.not_answered.join(', ')),
+    );
+    wrap.append(h('div', { class: 'card' + (day.date < S.today ? ' past' : '') + (day.date === S.today ? ' today' : '') },
+      h('div', { class: 'dayhead' },
+        h('span', { class: 'd', text: `${WD_LONG[day.weekday]} ${fmt(day.date)}` }),
+        day.slots.some((x) => x.enough) ? h('span', { class: 'badge ok', text: 'Playable' }) : null,
+      ),
+      grid, details,
+    ));
+  }
+  if (!ov.days.length) wrap.append(h('div', { class: 'empty', text: 'No game days this week.' }));
+  return wrap;
+}
+
+// ---------- Admin ----------
+async function adminView() {
+  const [{ members }, { keys }] = await Promise.all([api('GET', '/api/admin/members'), api('GET', '/api/admin/api-keys')]);
+  S.members = members.filter((m) => m.active);
+  const wrap = h('div');
+  const refresh = async () => { await loadSeasons(true); render(); };
+  const run = (fn) => async (e) => { e?.preventDefault?.(); try { await fn(e); } catch (err) { toast(err.message, true); } };
+
+  // Team settings
+  const tName = h('input', { type: 'text', value: S.team.name, maxlength: 32 });
+  const tMin = h('input', { type: 'number', min: 1, max: 20, value: S.team.min_players });
+  const tTz = h('input', { type: 'text', value: S.team.timezone });
+  wrap.append(h('h2', { text: 'Team' }), h('form', { class: 'card', onsubmit: run(async () => {
+    const r = await api('PATCH', '/api/admin/team', { name: tName.value, min_players: Number(tMin.value), timezone: tTz.value });
+    S.team = r.team; $('teamName').textContent = S.team.name; toast('Team saved ✓');
+  }) },
+    h('label', { text: 'Team name' }), tName,
+    h('div', { class: 'grid2' },
+      h('div', {}, h('label', { text: 'Players needed' }), tMin),
+      h('div', {}, h('label', { text: 'Time zone' }), tTz)),
+    h('div', { class: 'row' }, h('span', { class: 'spacer' }), h('button', { class: 'btn primary', type: 'submit' }, 'Save')),
+  ));
+
+  // Members
+  const linkBox = (name, link, slot) => {
+    const field = h('input', { type: 'text', readonly: true, value: link, class: 'linkfield', 'aria-label': `Login link for ${name}`, onfocus: (e) => e.target.select() });
+    const copy = async () => {
+      try { await navigator.clipboard.writeText(link); toast('Copied ✓'); }
+      catch { field.focus(); field.select(); toast('Selected, now copy it (⌘C / long-press)'); }
+    };
+    const share = navigator.share ? h('button', { class: 'btn small', onclick: () => navigator.share({ title: 'Team calendar login', text: `Your personal team calendar link (${name}). Keep it private.`, url: link }).catch(() => {}) }, 'Share…') : null;
+    const box = h('div', { class: 'linkbox' },
+      h('div', { class: 'linkhint', text: `Login link for ${name}. Send it privately, it works like a password.` }), field,
+      h('div', { class: 'row' }, h('button', { class: 'btn small primary', onclick: copy }, 'Copy'), share,
+        h('button', { class: 'btn small', onclick: () => slot.replaceChildren() }, 'Hide')));
+    slot.replaceChildren(box);
+    box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  const newName = h('input', { type: 'text', placeholder: 'Nickname', maxlength: 32, required: true });
+  const newRole = h('select', {}, h('option', { value: 'player' }, 'Player'), h('option', { value: 'admin' }, 'Admin'));
+  const pending = S.pendingLink;
+  S.pendingLink = null;
+  const afterRender = [];
+  const memberCard = h('div', { class: 'card' },
+    members.map((m) => {
+      const slot = h('div', { class: 'linkslot' });
+      if (pending && pending.id === m.id) afterRender.push(() => linkBox(m.name, pending.link, slot));
+      return h('div', { class: 'member' + (m.active ? '' : ' inactive') },
+        h('span', { class: 'nm', text: m.name + (m.role === 'admin' ? ' ★' : '') }),
+        m.active && confirmButton('New link', 'Old link stops working. Sure?', 'btn small', run(async () => {
+          const r = await api('POST', `/api/admin/members/${m.id}/link`); linkBox(m.name, r.link, slot);
+        })),
+        h('button', { class: 'btn small', onclick: run(async () => { await api('PATCH', `/api/admin/members/${m.id}`, { role: m.role === 'admin' ? 'player' : 'admin' }); render(); }) }, m.role === 'admin' ? 'Make player' : 'Make admin'),
+        h('button', { class: 'btn small', onclick: run(async () => { await api('PATCH', `/api/admin/members/${m.id}`, { active: !m.active }); S.members = []; render(); }) }, m.active ? 'Deactivate' : 'Activate'),
+        !m.active && confirmButton('Delete', 'Delete forever?', 'btn small danger', run(async () => {
+          await api('DELETE', `/api/admin/members/${m.id}`); render();
+        })),
+        slot,
+      );
+    }),
+    h('form', { class: 'row', onsubmit: run(async () => {
+      const r = await api('POST', '/api/admin/members', { name: newName.value, role: newRole.value });
+      S.members = [];
+      S.pendingLink = { id: r.member.id, link: r.link };
+      await render();
+    }) }, h('div', { class: 'spacer' }, newName), newRole, h('button', { class: 'btn primary', type: 'submit' }, 'Add')),
+  );
+  wrap.append(h('h2', { text: 'Members' }), h('p', { class: 'hint', text: 'Deactivated members are hidden from the calendar and cannot log in. Their history is kept until you delete them.' }), memberCard);
+  setTimeout(() => afterRender.forEach((f) => f()), 0);
+
+  // Seasons
+  wrap.append(h('h2', { text: 'Seasons' }));
+  for (const s of S.seasons) wrap.append(seasonForm(s, refresh, run));
+  const last = S.seasons[S.seasons.length - 1];
+  const nextStart = last ? addDays(last.end_date, 1) : mondayOf(S.today);
+  wrap.append(h('details', { class: 'card' }, h('summary', { text: '＋ New season' }),
+    seasonForm({ name: '', start_date: nextStart, end_date: addDays(nextStart, 7 * 16 - 1), slot_times: last?.slot_times || ['17:00', '17:30', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30', '21:00'], weekdays: last?.weekdays || [1, 2, 3, 4, 5, 6, 7] }, refresh, run)));
+
+  // API keys
+  const keyName = h('input', { type: 'text', placeholder: 'e.g. Discord reminder bot', maxlength: 32, required: true });
+  const keyOut = h('div');
+  wrap.append(h('h2', { text: 'API keys (bots / AI)' }),
+    h('p', { class: 'hint', text: 'Read-only keys for reminder bots or an AI assistant. They can read the team overview, nothing else.' }),
+    h('div', { class: 'card' },
+      keys.map((k) => h('div', { class: 'member' },
+        h('span', { class: 'nm', text: k.name }), h('span', { class: 'badge', text: k.last_used_at ? `used ${k.last_used_at.slice(0, 10)}` : 'never used' }),
+        confirmButton('Revoke', 'Revoke key?', 'btn small danger', run(async () => { await api('DELETE', `/api/admin/api-keys/${k.id}`); render(); })))),
+      h('form', { class: 'row', onsubmit: run(async () => {
+        const r = await api('POST', '/api/admin/api-keys', { name: keyName.value });
+        keyName.value = '';
+        keyOut.replaceChildren(h('div', { class: 'linkbox' }, h('div', { text: 'Copy now, it is shown only once:' }), h('div', { text: r.key }),
+          h('pre', { class: 'code', text: `curl -H "Authorization: Bearer ${r.key}" ${location.origin}/api/v1/reminders` })));
+      }) }, h('div', { class: 'spacer' }, keyName), h('button', { class: 'btn primary', type: 'submit' }, 'Create')),
+      keyOut));
+  return wrap;
+}
+
+function seasonForm(s, refresh, run) {
+  const isNew = !s.id;
+  const name = h('input', { type: 'text', value: s.name, placeholder: 'e.g. Spring 2027', maxlength: 32, required: true });
+  const start = h('input', { type: 'date', value: s.start_date, required: true });
+  const end = h('input', { type: 'date', value: s.end_date, required: true });
+  const times = new Set(s.slot_times);
+  const days = new Set(s.weekdays);
+  const timeChips = h('div', { class: 'chips' });
+  const drawTimes = () => timeChips.replaceChildren(...ALL_TIMES.map((t) => h('button', { type: 'button', class: 'chip' + (times.has(t) ? ' on' : ''), onclick: () => { times.has(t) ? times.delete(t) : times.add(t); drawTimes(); } }, t)));
+  drawTimes();
+  const dayChips = h('div', { class: 'chips' });
+  const drawDays = () => dayChips.replaceChildren(...[1, 2, 3, 4, 5, 6, 7].map((d) => h('button', { type: 'button', class: 'chip' + (days.has(d) ? ' on' : ''), onclick: () => { days.has(d) ? days.delete(d) : days.add(d); drawDays(); } }, WD[d])));
+  drawDays();
+  const body = () => ({ name: name.value, start_date: start.value, end_date: end.value, slot_times: [...times].sort(), weekdays: [...days].sort() });
+  const form = h('form', { class: isNew ? '' : 'card', onsubmit: run(async () => {
+    if (isNew) await api('POST', '/api/admin/seasons', body());
+    else await api('PATCH', `/api/admin/seasons/${s.id}`, body());
+    toast('Season saved ✓');
+    await refresh();
+  }) },
+    h('label', { text: 'Name' }), name,
+    h('div', { class: 'grid2' }, h('div', {}, h('label', { text: 'Starts' }), start), h('div', {}, h('label', { text: 'Ends' }), end)),
+    h('label', { text: 'Game days' }), dayChips,
+    h('label', { text: 'Start times' }), timeChips,
+    h('div', { class: 'row' },
+      !isNew && confirmButton('Delete', 'Delete season?', 'btn danger', run(async () => {
+        await api('DELETE', `/api/admin/seasons/${s.id}`); await refresh();
+      })),
+      h('span', { class: 'spacer' }),
+      h('button', { class: 'btn primary', type: 'submit' }, isNew ? 'Create season' : 'Save')),
+  );
+  return form;
+}
+
+boot();

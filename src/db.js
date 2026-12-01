@@ -1,0 +1,93 @@
+// SQLite storage using Node's built-in driver (no native dependencies).
+// The whole app state lives in ONE file (DATA_DIR/calendar.db): to move servers, copy that file.
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const MIGRATIONS = [
+  // v1
+  `
+  CREATE TABLE team (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    name TEXT NOT NULL DEFAULT 'Our team',
+    min_players INTEGER NOT NULL DEFAULT 5,
+    timezone TEXT NOT NULL DEFAULT 'Europe/Helsinki'
+  );
+  INSERT INTO team (id) VALUES (1);
+
+  CREATE TABLE members (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    role TEXT NOT NULL CHECK (role IN ('admin','player')),
+    active INTEGER NOT NULL DEFAULT 1,
+    link_hash TEXT UNIQUE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE sessions (
+    id_hash TEXT PRIMARY KEY,
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE seasons (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    start_date TEXT NOT NULL,
+    end_date TEXT NOT NULL,
+    slot_times TEXT NOT NULL,      -- JSON array of "HH:MM" start times
+    weekdays TEXT NOT NULL,        -- JSON array of ISO weekdays 1=Mon..7=Sun
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  -- One row per member/date/time. Missing row = not answered yet.
+  CREATE TABLE availability (
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    time TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('yes','no')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (member_id, date, time)
+  );
+  CREATE INDEX availability_date ON availability(date);
+
+  CREATE TABLE api_keys (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    key_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    last_used_at TEXT
+  );
+  `,
+];
+
+export function openDb(file) {
+  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  const { user_version: current } = db.prepare('PRAGMA user_version').get();
+  for (let v = current; v < MIGRATIONS.length; v++) {
+    db.exec('BEGIN');
+    try {
+      db.exec(MIGRATIONS[v]);
+      db.exec(`PRAGMA user_version = ${v + 1}`);
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+  return db;
+}
+
+export function tx(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const r = fn();
+    db.exec('COMMIT');
+    return r;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}

@@ -1,0 +1,53 @@
+import http from 'node:http';
+import { openDb } from '../src/db.js';
+import { createApp } from '../src/app.js';
+import { hash, newToken } from '../src/auth.js';
+import { DEFAULT_SLOTS, addDays, todayIn } from '../src/logic.js';
+
+/** Start the app on a random port with an in-memory database. */
+export async function startTestServer(opts = {}) {
+  const db = openDb(':memory:');
+  const server = http.createServer();
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  const baseUrl = `http://127.0.0.1:${port}`;
+  server.on('request', createApp({ db, config: { baseUrl, loginRateMax: opts.loginRateMax ?? 1000, apiKeyRateMax: opts.apiKeyRateMax ?? 1000 } }));
+
+  const today = todayIn('Europe/Helsinki');
+  const seasonStart = addDays(today, -7);
+  db.prepare('INSERT INTO seasons (name, start_date, end_date, slot_times, weekdays) VALUES (?, ?, ?, ?, ?)').run(
+    'Test season', seasonStart, addDays(seasonStart, 100), JSON.stringify(DEFAULT_SLOTS), JSON.stringify([1, 2, 3, 4, 5, 6, 7]),
+  );
+
+  function addMember(name, role = 'player') {
+    const token = newToken();
+    const id = Number(db.prepare('INSERT INTO members (name, role, link_hash) VALUES (?, ?, ?)').run(name, role, hash(token)).lastInsertRowid);
+    return { id, name, token };
+  }
+
+  async function req(method, path, { cookie, body, headers = {}, raw } = {}) {
+    const h = { ...headers };
+    if (cookie) h.cookie = cookie;
+    if (body !== undefined && !h['content-type']) h['content-type'] = 'application/json';
+    const res = await fetch(baseUrl + path, {
+      method, headers: h, redirect: 'manual',
+      body: raw !== undefined ? raw : body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    let json;
+    try { json = JSON.parse(text); } catch { json = undefined; }
+    return { status: res.status, headers: res.headers, json, text };
+  }
+
+  async function login(member) {
+    const r = await req('GET', `/l/${member.token}`);
+    const set = r.headers.get('set-cookie');
+    if (!set) throw new Error('login failed: ' + r.status);
+    return set.split(';')[0];
+  }
+
+  return {
+    db, baseUrl, today, seasonStart, addMember, req, login,
+    close: () => new Promise((r) => server.close(r)),
+  };
+}

@@ -1,0 +1,128 @@
+// Pure helpers: dates, validation and the team availability overview.
+// Kept free of HTTP so they are easy to unit-test and to reuse (e.g. by a reminder bot).
+
+export const DEFAULT_SLOTS = ['17:00', '17:30', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30', '21:00'];
+export const MAX_SEASON_DAYS = 200; // a season is "max ~4 months"; allow some slack
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+export const bad = (msg) => new HttpError(400, msg);
+
+export function isDate(s) {
+  if (typeof s !== 'string' || !DATE_RE.test(s)) return false;
+  const d = new Date(s + 'T00:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+export const isTime = (s) => typeof s === 'string' && TIME_RE.test(s);
+
+export function addDays(date, n) {
+  const d = new Date(date + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+export function daysBetween(a, b) {
+  return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+}
+/** ISO weekday 1=Mon..7=Sun */
+export function isoWeekday(date) {
+  const wd = new Date(date + 'T00:00:00Z').getUTCDay();
+  return wd === 0 ? 7 : wd;
+}
+export function mondayOf(date) {
+  return addDays(date, 1 - isoWeekday(date));
+}
+export function todayIn(timezone, now = new Date()) {
+  // en-CA formats as YYYY-MM-DD
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+export function isValidTimezone(tz) {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return typeof tz === 'string' && tz.length < 64;
+  } catch {
+    return false;
+  }
+}
+
+export function cleanName(name) {
+  if (typeof name !== 'string') throw bad('name is required');
+  // strip control characters, collapse whitespace
+  const n = name.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+  if (n.length < 1 || n.length > 32) throw bad('name must be 1-32 characters');
+  return n;
+}
+
+export function validateSeason(input, existing = {}) {
+  const s = { ...existing, ...input };
+  const name = cleanName(s.name ?? '');
+  if (!isDate(s.start_date) || !isDate(s.end_date)) throw bad('start_date and end_date must be YYYY-MM-DD');
+  const len = daysBetween(s.start_date, s.end_date);
+  if (len < 0) throw bad('end_date must be on or after start_date');
+  if (len > MAX_SEASON_DAYS) throw bad(`season can be at most ${MAX_SEASON_DAYS} days`);
+  let slots = s.slot_times ?? DEFAULT_SLOTS;
+  if (typeof slots === 'string') slots = JSON.parse(slots);
+  if (!Array.isArray(slots) || slots.length < 1 || slots.length > 48 || !slots.every(isTime)) {
+    throw bad('slot_times must be 1-48 times like "19:30"');
+  }
+  slots = [...new Set(slots)].sort();
+  let weekdays = s.weekdays ?? [1, 2, 3, 4, 5, 6, 7];
+  if (typeof weekdays === 'string') weekdays = JSON.parse(weekdays);
+  if (!Array.isArray(weekdays) || weekdays.length < 1 || !weekdays.every((d) => Number.isInteger(d) && d >= 1 && d <= 7)) {
+    throw bad('weekdays must be a list of 1 (Mon) .. 7 (Sun)');
+  }
+  weekdays = [...new Set(weekdays)].sort();
+  return { name, start_date: s.start_date, end_date: s.end_date, slot_times: slots, weekdays };
+}
+
+export function seasonRow(row) {
+  if (!row) return null;
+  return { ...row, slot_times: JSON.parse(row.slot_times), weekdays: JSON.parse(row.weekdays) };
+}
+
+/** Dates of a season that are playable (inside range and on an enabled weekday). */
+export function seasonDates(season, from = season.start_date, to = season.end_date) {
+  const start = from > season.start_date ? from : season.start_date;
+  const end = to < season.end_date ? to : season.end_date;
+  const out = [];
+  for (let d = start; d <= end; d = addDays(d, 1)) {
+    if (season.weekdays.includes(isoWeekday(d))) out.push(d);
+  }
+  return out;
+}
+
+/**
+ * Build the team overview: for every date and start time, who is available.
+ * rows: availability rows {member_id, date, time, status}
+ * members: active members [{id, name}]
+ */
+export function buildOverview({ season, members, rows, from, to, minPlayers }) {
+  const dates = seasonDates(season, from, to);
+  const byKey = new Map();
+  for (const r of rows) byKey.set(`${r.member_id}|${r.date}|${r.time}`, r.status);
+  const days = dates.map((date) => {
+    const answered = members.filter((m) => season.slot_times.some((t) => byKey.has(`${m.id}|${date}|${t}`)));
+    const slots = season.slot_times.map((time) => {
+      const available = members.filter((m) => byKey.get(`${m.id}|${date}|${time}`) === 'yes').map((m) => m.name);
+      return { time, count: available.length, available, enough: available.length >= minPlayers };
+    });
+    return {
+      date,
+      weekday: isoWeekday(date),
+      slots,
+      answered: answered.map((m) => m.name),
+      not_answered: members.filter((m) => !answered.includes(m)).map((m) => m.name),
+    };
+  });
+  const best = days
+    .flatMap((d) => d.slots.map((s) => ({ date: d.date, time: s.time, count: s.count, available: s.available })))
+    .filter((s) => s.count >= minPlayers)
+    .sort((a, b) => b.count - a.count || a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+  return { min_players: minPlayers, slot_times: season.slot_times, days, best_slots: best };
+}

@@ -1,0 +1,476 @@
+// HTTP application: routing, auth, authorization and JSON API.
+// No framework on purpose: small attack surface, nothing to update, easy to read.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { tx } from './db.js';
+import { SESSION_COOKIE, SESSION_DAYS, hash, newToken, parseCookies, rateLimiter, sessionCookie } from './auth.js';
+import {
+  HttpError, bad, addDays, buildOverview, cleanName, isDate, isTime, isValidTimezone,
+  isoWeekday, seasonRow, todayIn, validateSeason,
+} from './logic.js';
+
+const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+// Whitelist of static files: no path traversal possible.
+const STATIC = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/icon.svg': ['icon.svg', 'image/svg+xml'],
+  '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
+};
+
+const SECURITY_HEADERS = {
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; " +
+    "base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer', // personal links must never leak via Referer
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+};
+
+const MAX_BODY = 64 * 1024;
+
+export function createApp({ db, config }) {
+  const baseUrl = (config.baseUrl || `http://localhost:${config.port || 3000}`).replace(/\/$/, '');
+  const expectedOrigin = new URL(baseUrl).origin;
+  const secureCookies = config.cookieSecure ?? baseUrl.startsWith('https://');
+  const loginLimiter = rateLimiter({ windowMs: 15 * 60 * 1000, max: config.loginRateMax ?? 20 });
+  const apiKeyLimiter = rateLimiter({ windowMs: 15 * 60 * 1000, max: config.apiKeyRateMax ?? 30 });
+
+  const q = (sql) => db.prepare(sql);
+  const team = () => q('SELECT name, min_players, timezone FROM team WHERE id = 1').get();
+  const today = () => todayIn(team().timezone);
+
+  function clientIp(req) {
+    if (config.trustProxy) {
+      const xf = req.headers['x-forwarded-for'];
+      if (xf) return String(xf).split(',')[0].trim();
+    }
+    return req.socket.remoteAddress || 'unknown';
+  }
+
+  // ---------- auth ----------
+  function sessionMember(req) {
+    const sid = parseCookies(req.headers.cookie)[SESSION_COOKIE];
+    if (!sid || sid.length > 100) return null;
+    const row = q(
+      `SELECT m.id, m.name, m.role FROM sessions s JOIN members m ON m.id = s.member_id
+       WHERE s.id_hash = ? AND s.expires_at > ? AND m.active = 1`,
+    ).get(hash(sid), Date.now());
+    return row || null;
+  }
+  function apiKeyAuth(req) {
+    const h = req.headers.authorization || '';
+    if (!h.startsWith('Bearer ')) return null;
+    const ip = clientIp(req);
+    if (!apiKeyLimiter(ip)) throw new HttpError(429, 'too many requests');
+    const row = q('SELECT id, name FROM api_keys WHERE key_hash = ?').get(hash(h.slice(7).trim()));
+    if (!row) throw new HttpError(401, 'invalid API key');
+    q("UPDATE api_keys SET last_used_at = datetime('now') WHERE id = ?").run(row.id);
+    return row;
+  }
+  const requireMember = (ctx) => {
+    if (!ctx.member) throw new HttpError(401, 'login required: open your personal link');
+    return ctx.member;
+  };
+  const requireAdmin = (ctx) => {
+    const m = requireMember(ctx);
+    if (m.role !== 'admin') throw new HttpError(403, 'admin only');
+    return m;
+  };
+
+  function createLink(memberId) {
+    const token = newToken();
+    q('UPDATE members SET link_hash = ? WHERE id = ?').run(hash(token), memberId);
+    return `${baseUrl}/l/${token}`;
+  }
+
+  // ---------- data helpers ----------
+  const getSeason = (id) => seasonRow(q('SELECT * FROM seasons WHERE id = ?').get(id));
+  const allSeasons = () => q('SELECT * FROM seasons ORDER BY start_date').all().map(seasonRow);
+  const seasonForDate = (date) =>
+    seasonRow(q('SELECT * FROM seasons WHERE start_date <= ? AND end_date >= ?').get(date, date));
+  function currentSeason() {
+    const t = today();
+    return (
+      seasonForDate(t) ||
+      seasonRow(q('SELECT * FROM seasons WHERE start_date > ? ORDER BY start_date LIMIT 1').get(t)) ||
+      seasonRow(q('SELECT * FROM seasons ORDER BY end_date DESC LIMIT 1').get())
+    );
+  }
+  function assertNoOverlap(s, ignoreId = -1) {
+    const clash = q('SELECT name FROM seasons WHERE id != ? AND start_date <= ? AND end_date >= ?').get(
+      ignoreId, s.end_date, s.start_date,
+    );
+    if (clash) throw new HttpError(409, `overlaps with season "${clash.name}"`);
+  }
+  const activeMembers = () => q('SELECT id, name FROM members WHERE active = 1 ORDER BY name').all();
+
+  function overview(season, from, to) {
+    const rows = q('SELECT member_id, date, time, status FROM availability WHERE date >= ? AND date <= ?').all(from, to);
+    return buildOverview({ season, members: activeMembers(), rows, from, to, minPlayers: team().min_players });
+  }
+  function rangeFromQuery(url, season) {
+    let from = url.searchParams.get('from');
+    let to = url.searchParams.get('to');
+    const days = Number(url.searchParams.get('days') || 0);
+    if (from && !isDate(from)) throw bad('from must be YYYY-MM-DD');
+    if (to && !isDate(to)) throw bad('to must be YYYY-MM-DD');
+    if (!from) from = days ? today() : season.start_date;
+    if (!to) to = days ? addDays(from, Math.min(Math.max(days, 1), 120) - 1) : season.end_date;
+    return { from, to };
+  }
+
+  // ---------- routes ----------
+  const routes = [];
+  const route = (method, pattern, handler) => {
+    const keys = [];
+    const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => (keys.push(k), '([^/]+)')) + '$');
+    routes.push({ method, re, keys, handler });
+  };
+
+  // Personal login link
+  route('GET', '/l/:token', (ctx, res) => {
+    if (!loginLimiter(clientIp(ctx.req))) throw new HttpError(429, 'too many login attempts, try again later');
+    const m = q('SELECT id FROM members WHERE link_hash = ? AND active = 1').get(hash(ctx.params.token));
+    if (!m) {
+      res.writeHead(302, { Location: '/?login=invalid', 'Cache-Control': 'no-store' });
+      return res.end();
+    }
+    const sid = newToken();
+    const maxAge = SESSION_DAYS * 86400;
+    q('INSERT INTO sessions (id_hash, member_id, expires_at) VALUES (?, ?, ?)').run(hash(sid), m.id, Date.now() + maxAge * 1000);
+    q('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+    res.writeHead(302, {
+      Location: '/',
+      'Set-Cookie': sessionCookie(sid, { secure: secureCookies, maxAgeSec: maxAge }),
+      'Cache-Control': 'no-store',
+    });
+    res.end();
+  });
+
+  route('POST', '/api/logout', (ctx, res) => {
+    const sid = parseCookies(ctx.req.headers.cookie)[SESSION_COOKIE];
+    if (sid) q('DELETE FROM sessions WHERE id_hash = ?').run(hash(sid));
+    res.setHeader('Set-Cookie', sessionCookie('', { secure: secureCookies, maxAgeSec: 0 }));
+    return { ok: true };
+  });
+
+  route('GET', '/api/me', (ctx) => {
+    const m = requireMember(ctx);
+    return { member: m, team: team(), today: today() };
+  });
+
+  route('GET', '/api/seasons', (ctx) => {
+    requireMember(ctx);
+    const cur = currentSeason();
+    return { seasons: allSeasons(), current_id: cur?.id ?? null };
+  });
+
+  // Team overview for a season (any logged-in member)
+  route('GET', '/api/overview', (ctx) => {
+    requireMember(ctx);
+    const id = ctx.url.searchParams.get('season');
+    const season = id ? getSeason(Number(id)) : currentSeason();
+    if (!season) throw new HttpError(404, 'no season');
+    const { from, to } = rangeFromQuery(ctx.url, season);
+    return { season, ...overview(season, from, to) };
+  });
+
+  // My own availability
+  route('GET', '/api/my', (ctx) => {
+    const m = requireMember(ctx);
+    const id = ctx.url.searchParams.get('season');
+    const season = id ? getSeason(Number(id)) : currentSeason();
+    if (!season) throw new HttpError(404, 'no season');
+    let memberId = m.id;
+    const other = ctx.url.searchParams.get('member_id');
+    if (other && Number(other) !== m.id) {
+      if (m.role !== 'admin') throw new HttpError(403, 'you can only view your own availability here');
+      memberId = Number(other);
+    }
+    const rows = q('SELECT date, time, status FROM availability WHERE member_id = ? AND date >= ? AND date <= ?').all(
+      memberId, season.start_date, season.end_date,
+    );
+    const days = {};
+    for (const r of rows) (days[r.date] ||= {})[r.time] = r.status;
+    return { season, days };
+  });
+
+  /**
+   * Body: { days: [ { date: "2026-08-03", available: ["19:00","19:30"] } ] }
+   *   available = list of start times that work; all other slots of that day become "no".
+   *   available = null clears the day (back to "not answered").
+   * Admins may pass member_id to edit someone else (e.g. a player without a phone).
+   */
+  route('PUT', '/api/my', (ctx) => {
+    const me = requireMember(ctx);
+    const body = ctx.body;
+    let memberId = me.id;
+    if (body.member_id !== undefined && body.member_id !== me.id) {
+      if (me.role !== 'admin') throw new HttpError(403, 'you can only edit your own availability');
+      const target = q('SELECT id FROM members WHERE id = ?').get(body.member_id);
+      if (!target) throw new HttpError(404, 'member not found');
+      memberId = target.id;
+    }
+    if (!Array.isArray(body.days) || body.days.length < 1 || body.days.length > 31) throw bad('days must be a list of 1-31 items');
+    const t = today();
+    const plan = body.days.map((d) => {
+      if (!d || !isDate(d.date)) throw bad('each day needs a date YYYY-MM-DD');
+      if (d.date < t && me.role !== 'admin') throw new HttpError(403, `${d.date} is in the past`);
+      const season = seasonForDate(d.date);
+      if (!season || !season.weekdays.includes(isoWeekday(d.date))) {
+        throw bad(`${d.date} is not a game day in any season`);
+      }
+      if (d.available !== null) {
+        if (!Array.isArray(d.available) || !d.available.every((x) => isTime(x) && season.slot_times.includes(x))) {
+          throw bad(`invalid times for ${d.date}`);
+        }
+      }
+      return { date: d.date, available: d.available, slots: season.slot_times };
+    });
+    const del = q('DELETE FROM availability WHERE member_id = ? AND date = ?');
+    const ins = q('INSERT INTO availability (member_id, date, time, status) VALUES (?, ?, ?, ?)');
+    tx(db, () => {
+      for (const p of plan) {
+        del.run(memberId, p.date);
+        if (p.available === null) continue;
+        for (const time of p.slots) ins.run(memberId, p.date, time, p.available.includes(time) ? 'yes' : 'no');
+      }
+    });
+    return { ok: true, updated: plan.length };
+  });
+
+  // ---------- admin ----------
+  route('GET', '/api/admin/members', (ctx) => {
+    requireAdmin(ctx);
+    return { members: q('SELECT id, name, role, active, created_at FROM members ORDER BY active DESC, name').all() };
+  });
+  route('POST', '/api/admin/members', (ctx) => {
+    requireAdmin(ctx);
+    const name = cleanName(ctx.body.name);
+    const role = ctx.body.role === 'admin' ? 'admin' : 'player';
+    if (q('SELECT 1 FROM members WHERE name = ?').get(name)) throw new HttpError(409, 'name already taken');
+    const { lastInsertRowid } = q('INSERT INTO members (name, role) VALUES (?, ?)').run(name, role);
+    const id = Number(lastInsertRowid);
+    return { member: { id, name, role, active: 1 }, link: createLink(id) };
+  });
+  function guardLastAdmin(id, change) {
+    const m = q('SELECT role, active FROM members WHERE id = ?').get(id);
+    if (!m) throw new HttpError(404, 'member not found');
+    const losesAdmin = m.role === 'admin' && m.active && (change.role === 'player' || change.active === false || change.delete);
+    if (losesAdmin) {
+      const { n } = q("SELECT COUNT(*) n FROM members WHERE role = 'admin' AND active = 1").get();
+      if (n <= 1) throw new HttpError(409, 'cannot remove the last admin');
+    }
+    return m;
+  }
+  route('PATCH', '/api/admin/members/:id', (ctx) => {
+    requireAdmin(ctx);
+    const id = Number(ctx.params.id);
+    const b = ctx.body;
+    guardLastAdmin(id, b);
+    if (b.name !== undefined) {
+      const name = cleanName(b.name);
+      if (q('SELECT 1 FROM members WHERE name = ? AND id != ?').get(name, id)) throw new HttpError(409, 'name already taken');
+      q('UPDATE members SET name = ? WHERE id = ?').run(name, id);
+    }
+    if (b.role !== undefined) {
+      if (!['admin', 'player'].includes(b.role)) throw bad('role must be admin or player');
+      q('UPDATE members SET role = ? WHERE id = ?').run(b.role, id);
+    }
+    if (b.active !== undefined) {
+      if (typeof b.active !== 'boolean') throw bad('active must be true/false');
+      q('UPDATE members SET active = ? WHERE id = ?').run(b.active ? 1 : 0, id);
+      if (!b.active) q('DELETE FROM sessions WHERE member_id = ?').run(id);
+    }
+    return { member: q('SELECT id, name, role, active FROM members WHERE id = ?').get(id) };
+  });
+  route('POST', '/api/admin/members/:id/link', (ctx) => {
+    requireAdmin(ctx);
+    const id = Number(ctx.params.id);
+    if (!q('SELECT 1 FROM members WHERE id = ?').get(id)) throw new HttpError(404, 'member not found');
+    // New link invalidates the old link AND logs the member out everywhere.
+    q('DELETE FROM sessions WHERE member_id = ?').run(id);
+    return { link: createLink(id) };
+  });
+  route('DELETE', '/api/admin/members/:id', (ctx) => {
+    requireAdmin(ctx);
+    const id = Number(ctx.params.id);
+    guardLastAdmin(id, { delete: true });
+    q('DELETE FROM members WHERE id = ?').run(id);
+    return { ok: true };
+  });
+
+  route('POST', '/api/admin/seasons', (ctx) => {
+    requireAdmin(ctx);
+    const s = validateSeason(ctx.body);
+    assertNoOverlap(s);
+    const { lastInsertRowid } = q(
+      'INSERT INTO seasons (name, start_date, end_date, slot_times, weekdays) VALUES (?, ?, ?, ?, ?)',
+    ).run(s.name, s.start_date, s.end_date, JSON.stringify(s.slot_times), JSON.stringify(s.weekdays));
+    return { season: getSeason(Number(lastInsertRowid)) };
+  });
+  route('PATCH', '/api/admin/seasons/:id', (ctx) => {
+    requireAdmin(ctx);
+    const id = Number(ctx.params.id);
+    const existing = getSeason(id);
+    if (!existing) throw new HttpError(404, 'season not found');
+    const s = validateSeason(ctx.body, existing);
+    assertNoOverlap(s, id);
+    q('UPDATE seasons SET name = ?, start_date = ?, end_date = ?, slot_times = ?, weekdays = ? WHERE id = ?').run(
+      s.name, s.start_date, s.end_date, JSON.stringify(s.slot_times), JSON.stringify(s.weekdays), id,
+    );
+    return { season: getSeason(id) };
+  });
+  route('DELETE', '/api/admin/seasons/:id', (ctx) => {
+    requireAdmin(ctx);
+    q('DELETE FROM seasons WHERE id = ?').run(Number(ctx.params.id));
+    return { ok: true };
+  });
+
+  route('PATCH', '/api/admin/team', (ctx) => {
+    requireAdmin(ctx);
+    const b = ctx.body;
+    if (b.name !== undefined) q('UPDATE team SET name = ? WHERE id = 1').run(cleanName(b.name));
+    if (b.min_players !== undefined) {
+      if (!Number.isInteger(b.min_players) || b.min_players < 1 || b.min_players > 20) throw bad('min_players must be 1-20');
+      q('UPDATE team SET min_players = ? WHERE id = 1').run(b.min_players);
+    }
+    if (b.timezone !== undefined) {
+      if (!isValidTimezone(b.timezone)) throw bad('unknown timezone');
+      q('UPDATE team SET timezone = ? WHERE id = 1').run(b.timezone);
+    }
+    return { team: team() };
+  });
+
+  route('GET', '/api/admin/api-keys', (ctx) => {
+    requireAdmin(ctx);
+    return { keys: q('SELECT id, name, created_at, last_used_at FROM api_keys ORDER BY id').all() };
+  });
+  route('POST', '/api/admin/api-keys', (ctx) => {
+    requireAdmin(ctx);
+    const name = cleanName(ctx.body.name);
+    const key = 'cskey_' + newToken();
+    q('INSERT INTO api_keys (name, key_hash) VALUES (?, ?)').run(name, hash(key));
+    return { name, key, note: 'Shown only once. Store it in your bot/AI secrets.' };
+  });
+  route('DELETE', '/api/admin/api-keys/:id', (ctx) => {
+    requireAdmin(ctx);
+    q('DELETE FROM api_keys WHERE id = ?').run(Number(ctx.params.id));
+    return { ok: true };
+  });
+
+  // ---------- read-only API for bots / AI (API key or session) ----------
+  const requireReader = (ctx) => {
+    if (ctx.apiKey || ctx.member) return;
+    throw new HttpError(401, 'send Authorization: Bearer <api key>');
+  };
+  route('GET', '/api/v1/overview', (ctx) => {
+    requireReader(ctx);
+    const season = currentSeason();
+    if (!season) throw new HttpError(404, 'no season');
+    const { from, to } = rangeFromQuery(ctx.url, season);
+    return { team: team(), today: today(), season, ...overview(season, from, to) };
+  });
+  // Who still has to fill in the coming week(s): ready-made input for reminder messages.
+  route('GET', '/api/v1/reminders', (ctx) => {
+    requireReader(ctx);
+    const season = currentSeason();
+    if (!season) throw new HttpError(404, 'no season');
+    const from = today() < season.start_date ? season.start_date : today();
+    const days = Math.min(Math.max(Number(ctx.url.searchParams.get('days') || 7), 1), 60);
+    const to = addDays(from, days - 1);
+    const ov = overview(season, from, to);
+    const missing = {};
+    for (const d of ov.days) for (const name of d.not_answered) (missing[name] ||= []).push(d.date);
+    return {
+      team: team(),
+      from,
+      to,
+      members_missing_days: missing,
+      best_slots: ov.best_slots.slice(0, 10),
+      days_without_enough_players: ov.days.filter((d) => !d.slots.some((s) => s.enough)).map((d) => d.date),
+    };
+  });
+
+  // ---------- request handler ----------
+  async function readBody(req) {
+    return new Promise((resolve, reject) => {
+      let size = 0;
+      const chunks = [];
+      req.on('data', (c) => {
+        size += c.length;
+        if (size <= MAX_BODY) chunks.push(c);
+        else if (size > MAX_BODY * 16) req.destroy(); // abusive upload: just drop it
+      });
+      req.on('end', () => (size > MAX_BODY ? reject(new HttpError(413, 'body too large')) : resolve(Buffer.concat(chunks).toString('utf8'))));
+      req.on('error', reject);
+    });
+  }
+
+  return async function handler(req, res) {
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
+    if (secureCookies) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    try {
+      const url = new URL(req.url, 'http://x');
+      const method = req.method;
+
+      if (method === 'GET' && STATIC[url.pathname]) {
+        const [file, type] = STATIC[url.pathname];
+        res.writeHead(200, { 'Content-Type': type, 'Cache-Control': file === 'index.html' ? 'no-store' : 'no-cache' });
+        return res.end(fs.readFileSync(path.join(PUBLIC_DIR, file)));
+      }
+      if (method === 'GET' && url.pathname === '/healthz') {
+        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        return res.end('ok');
+      }
+
+      const r = routes.find((x) => x.method === method && x.re.test(url.pathname));
+      if (!r) {
+        const exists = routes.some((x) => x.re.test(url.pathname));
+        throw new HttpError(exists ? 405 : 404, exists ? 'method not allowed' : 'not found');
+      }
+
+      const ctx = { req, url, params: {}, body: {} };
+      const m = url.pathname.match(r.re);
+      r.keys.forEach((k, i) => (ctx.params[k] = decodeURIComponent(m[i + 1])));
+
+      if (method !== 'GET') {
+        // CSRF defence: state changes must be same-origin JSON requests.
+        const origin = req.headers.origin;
+        if (origin && origin !== expectedOrigin) throw new HttpError(403, 'cross-origin request blocked');
+        if (!String(req.headers['content-type'] || '').startsWith('application/json')) {
+          throw new HttpError(415, 'Content-Type must be application/json');
+        }
+        const raw = await readBody(req);
+        if (raw) {
+          try {
+            ctx.body = JSON.parse(raw);
+          } catch {
+            throw bad('invalid JSON');
+          }
+          if (!ctx.body || typeof ctx.body !== 'object' || Array.isArray(ctx.body)) throw bad('body must be a JSON object');
+        }
+      }
+
+      ctx.member = sessionMember(req);
+      // API keys are only accepted on the read-only /api/v1 endpoints.
+      if (url.pathname.startsWith('/api/v1/')) ctx.apiKey = apiKeyAuth(req);
+
+      const result = await r.handler(ctx, res);
+      if (res.writableEnded) return;
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(result));
+    } catch (e) {
+      const status = e instanceof HttpError ? e.status : 500;
+      if (status === 500) console.error(e);
+      if (!res.headersSent) res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: status === 500 ? 'internal error' : e.message }));
+    }
+  };
+}

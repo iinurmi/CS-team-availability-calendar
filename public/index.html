@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#11151c">
+  <meta name="referrer" content="no-referrer">
+  <title>Team Calendar</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" type="module"></script>
+</head>
+<body>
+  <header class="top">
+    <span class="brand" id="teamName">Team Calendar</span>
+    <span class="who" id="who"></span>
+  </header>
+  <main id="main" aria-live="polite"></main>
+  <nav class="tabs" id="tabs" hidden>
+    <button data-tab="my" class="active">My times</button>
+    <button data-tab="team">Team</button>
+    <button data-tab="admin" id="adminTab" hidden>Admin</button>
+  </nav>
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# Local test of the production Docker image (same Dockerfile and hardening, no Caddy/HTTPS).
+#   docker compose -f docker-compose.local.yml up --build   ->  http://localhost:3001
+# Or run the automatic check:  npm run docker:test
+services:
+  app:
+    build: .
+    environment:
+      BASE_URL: http://localhost:3001
+    ports:
+      - "127.0.0.1:3001:3000"   # only reachable from this computer
+    volumes:
+      - cscal_local_data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+
+volumes:
+  cscal_local_data:
