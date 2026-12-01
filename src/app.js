@@ -37,6 +37,11 @@ const MAX_BODY = 64 * 1024;
 export function createApp({ db, config }) {
   const baseUrl = (config.baseUrl || `http://localhost:${config.port || 3000}`).replace(/\/$/, '');
   const expectedOrigin = new URL(baseUrl).origin;
+  // The app can live at the root (https://cal.example.fi) or under a path (https://example.fi/cs-kalenteri).
+  // The path comes from BASE_URL; all routes below are written without it.
+  const basePath = new URL(baseUrl).pathname.replace(/\/+$/, '');
+  const home = basePath + '/';
+  const cookiePath = basePath || '/';
   const secureCookies = config.cookieSecure ?? baseUrl.startsWith('https://');
   const loginLimiter = rateLimiter({ windowMs: 15 * 60 * 1000, max: config.loginRateMax ?? 20 });
   const apiKeyLimiter = rateLimiter({ windowMs: 15 * 60 * 1000, max: config.apiKeyRateMax ?? 30 });
@@ -138,7 +143,7 @@ export function createApp({ db, config }) {
     if (!loginLimiter(clientIp(ctx.req))) throw new HttpError(429, 'too many login attempts, try again later');
     const m = q('SELECT id FROM members WHERE link_hash = ? AND active = 1').get(hash(ctx.params.token));
     if (!m) {
-      res.writeHead(302, { Location: '/?login=invalid', 'Cache-Control': 'no-store' });
+      res.writeHead(302, { Location: `${home}?login=invalid`, 'Cache-Control': 'no-store' });
       return res.end();
     }
     const sid = newToken();
@@ -146,8 +151,8 @@ export function createApp({ db, config }) {
     q('INSERT INTO sessions (id_hash, member_id, expires_at) VALUES (?, ?, ?)').run(hash(sid), m.id, Date.now() + maxAge * 1000);
     q('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
     res.writeHead(302, {
-      Location: '/',
-      'Set-Cookie': sessionCookie(sid, { secure: secureCookies, maxAgeSec: maxAge }),
+      Location: home,
+      'Set-Cookie': sessionCookie(sid, { secure: secureCookies, maxAgeSec: maxAge, path: cookiePath }),
       'Cache-Control': 'no-store',
     });
     res.end();
@@ -156,7 +161,7 @@ export function createApp({ db, config }) {
   route('POST', '/api/logout', (ctx, res) => {
     const sid = parseCookies(ctx.req.headers.cookie)[SESSION_COOKIE];
     if (sid) q('DELETE FROM sessions WHERE id_hash = ?').run(hash(sid));
-    res.setHeader('Set-Cookie', sessionCookie('', { secure: secureCookies, maxAgeSec: 0 }));
+    res.setHeader('Set-Cookie', sessionCookie('', { secure: secureCookies, maxAgeSec: 0, path: cookiePath }));
     return { ok: true };
   });
 
@@ -420,24 +425,36 @@ export function createApp({ db, config }) {
       const url = new URL(req.url, 'http://x');
       const method = req.method;
 
-      if (method === 'GET' && STATIC[url.pathname]) {
-        const [file, type] = STATIC[url.pathname];
-        res.writeHead(200, { 'Content-Type': type, 'Cache-Control': file === 'index.html' ? 'no-store' : 'no-cache' });
-        return res.end(fs.readFileSync(path.join(PUBLIC_DIR, file)));
-      }
+      // Health check is always available at the root (used by Docker and monitoring).
       if (method === 'GET' && url.pathname === '/healthz') {
         res.writeHead(200, { 'Content-Type': 'text/plain' });
         return res.end('ok');
       }
 
-      const r = routes.find((x) => x.method === method && x.re.test(url.pathname));
+      let pathname = url.pathname;
+      if (basePath) {
+        if (pathname === basePath || pathname === '/') {
+          // ".../cs-kalenteri" -> ".../cs-kalenteri/" so relative links in the page work
+          res.writeHead(302, { Location: home + url.search, 'Cache-Control': 'no-store' });
+          return res.end();
+        }
+        if (!pathname.startsWith(basePath + '/')) throw new HttpError(404, 'not found');
+        pathname = pathname.slice(basePath.length);
+      }
+
+      if (method === 'GET' && STATIC[pathname]) {
+        const [file, type] = STATIC[pathname];
+        res.writeHead(200, { 'Content-Type': type, 'Cache-Control': file === 'index.html' ? 'no-store' : 'no-cache' });
+        return res.end(fs.readFileSync(path.join(PUBLIC_DIR, file)));
+      }
+      const r = routes.find((x) => x.method === method && x.re.test(pathname));
       if (!r) {
-        const exists = routes.some((x) => x.re.test(url.pathname));
+        const exists = routes.some((x) => x.re.test(pathname));
         throw new HttpError(exists ? 405 : 404, exists ? 'method not allowed' : 'not found');
       }
 
       const ctx = { req, url, params: {}, body: {} };
-      const m = url.pathname.match(r.re);
+      const m = pathname.match(r.re);
       r.keys.forEach((k, i) => (ctx.params[k] = decodeURIComponent(m[i + 1])));
 
       if (method !== 'GET') {
@@ -460,7 +477,7 @@ export function createApp({ db, config }) {
 
       ctx.member = sessionMember(req);
       // API keys are only accepted on the read-only /api/v1 endpoints.
-      if (url.pathname.startsWith('/api/v1/')) ctx.apiKey = apiKeyAuth(req);
+      if (pathname.startsWith('/api/v1/')) ctx.apiKey = apiKeyAuth(req);
 
       const result = await r.handler(ctx, res);
       if (res.writableEnded) return;

@@ -6,6 +6,7 @@ A mobile-first availability calendar for a CS2 team. Public GitHub repo, self-ho
 - Node.js 22, **zero npm dependencies**: `node:http`, `node:sqlite`, `node:test`. Don't add packages without a new decision record.
 - `src/app.js` has routes, auth and authorization. `src/logic.js` has pure date, validation and overview helpers. `src/db.js` has the schema and migrations. `src/cli.js` has admin commands.
 - `public/` is plain JS and CSS, with no build step. Put user data into the DOM only via `textContent` (never `innerHTML`). The CSP forbids inline scripts and styles.
+- The app may run under a sub-path (`BASE_URL=https://x.fi/cs-kalenteri`). In the frontend, never use root-absolute URLs (`"/..."`): use relative links, and send API calls through `api()` / `appUrl()`.
 - Don't use `window.confirm()`, because in-app browsers block it. Use `confirmButton()` in `public/app.js`.
 
 ## Commands

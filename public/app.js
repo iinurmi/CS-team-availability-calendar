@@ -34,8 +34,11 @@ function toast(msg, err = false) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (t.className = 'toast'), err ? 3500 : 1400);
 }
+// API paths are written as "/api/..." but requested relative to the page, so the app also works
+// under a sub-path like https://example.fi/cs-kalenteri/.
+const appUrl = (p) => new URL(p.replace(/^\//, ''), document.baseURI).href;
 async function api(method, url, body) {
-  const res = await fetch(url, {
+  const res = await fetch(appUrl(url), {
     method,
     credentials: 'same-origin',
     headers: body !== undefined || method !== 'GET' ? { 'Content-Type': 'application/json' } : {},
@@ -110,7 +113,7 @@ async function boot() {
   $('tabs').hidden = false;
   $('adminTab').hidden = S.me.role !== 'admin';
   for (const b of $('tabs').querySelectorAll('button')) b.addEventListener('click', () => setTab(b.dataset.tab));
-  history.replaceState(null, '', '/');
+  history.replaceState(null, '', location.pathname);
   await loadSeasons();
   setTab(location.hash === '#team' ? 'team' : 'my');
 }
@@ -443,7 +446,7 @@ async function adminView() {
         const r = await api('POST', '/api/admin/api-keys', { name: keyName.value });
         keyName.value = '';
         keyOut.replaceChildren(h('div', { class: 'linkbox' }, h('div', { text: 'Copy now, it is shown only once:' }), h('div', { text: r.key }),
-          h('pre', { class: 'code', text: `curl -H "Authorization: Bearer ${r.key}" ${location.origin}/api/v1/reminders` })));
+          h('pre', { class: 'code', text: `curl -H "Authorization: Bearer ${r.key}" ${appUrl('/api/v1/reminders')}` })));
       }) }, h('div', { class: 'spacer' }, keyName), h('button', { class: 'btn primary', type: 'submit' }, 'Create')),
       keyOut));
   return wrap;

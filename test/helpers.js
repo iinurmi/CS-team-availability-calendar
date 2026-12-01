@@ -10,7 +10,9 @@ export async function startTestServer(opts = {}) {
   const server = http.createServer();
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
-  const baseUrl = `http://127.0.0.1:${port}`;
+  const basePath = opts.basePath || '';
+  const origin = `http://127.0.0.1:${port}`;
+  const baseUrl = origin + basePath;
   server.on('request', createApp({ db, config: { baseUrl, loginRateMax: opts.loginRateMax ?? 1000, apiKeyRateMax: opts.apiKeyRateMax ?? 1000 } }));
 
   const today = todayIn('Europe/Helsinki');
@@ -29,7 +31,7 @@ export async function startTestServer(opts = {}) {
     const h = { ...headers };
     if (cookie) h.cookie = cookie;
     if (body !== undefined && !h['content-type']) h['content-type'] = 'application/json';
-    const res = await fetch(baseUrl + path, {
+    const res = await fetch(origin + path, {
       method, headers: h, redirect: 'manual',
       body: raw !== undefined ? raw : body !== undefined ? JSON.stringify(body) : undefined,
     });
@@ -40,14 +42,14 @@ export async function startTestServer(opts = {}) {
   }
 
   async function login(member) {
-    const r = await req('GET', `/l/${member.token}`);
+    const r = await req('GET', `${basePath}/l/${member.token}`);
     const set = r.headers.get('set-cookie');
     if (!set) throw new Error('login failed: ' + r.status);
     return set.split(';')[0];
   }
 
   return {
-    db, baseUrl, today, seasonStart, addMember, req, login,
+    db, baseUrl, basePath, origin, today, seasonStart, addMember, req, login,
     close: () => new Promise((r) => server.close(r)),
   };
 }

@@ -12,8 +12,12 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+### Added
+- The app can now run under a path, e.g. `https://example.fi/cs-kalenteri`, as well as on its own subdomain. Put the path in `BASE_URL`. ⚠️ Deploy: set `BASE_URL` to the final address before inviting players, because changing it later means sending everyone new login links.
+
 ### Changed
 - GitHub Actions now use `actions/checkout@v5` and `actions/setup-node@v5`, which removes the Node 20 deprecation warning.
+- Deploy guide rewritten for first-time server users. It covers SSH key setup, 2026 prices, testing the server before the domain is active (step 3a), checking DNS, and a backup before every update.
 
 ## [0.1.0] – 2026-12-01
 

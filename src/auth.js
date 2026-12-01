@@ -19,10 +19,10 @@ export function parseCookies(header = '') {
   return out;
 }
 
-export function sessionCookie(value, { secure, maxAgeSec }) {
+export function sessionCookie(value, { secure, maxAgeSec, path = '/' }) {
   return [
     `${SESSION_COOKIE}=${value}`,
-    'Path=/',
+    `Path=${path}`,
     'HttpOnly',
     'SameSite=Lax',
     secure ? 'Secure' : '',

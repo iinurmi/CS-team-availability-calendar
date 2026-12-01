@@ -67,7 +67,7 @@ The same check also runs on GitHub Actions on every push.
 
 ## Deploy
 
-See [docs/DEPLOY-HETZNER.md](docs/DEPLOY-HETZNER.md) (Docker and Caddy, with automatic HTTPS). The same steps work on any Linux server.
+See [docs/DEPLOY-HETZNER.md](docs/DEPLOY-HETZNER.md) (Docker and Caddy, with automatic HTTPS). The same steps work on any Linux server. The app can live on its own subdomain (`https://cal.example.fi`) or under a path (`https://example.fi/cs-kalenteri`). Set this with `BASE_URL`.
 
 ## Roadmap ideas
 
