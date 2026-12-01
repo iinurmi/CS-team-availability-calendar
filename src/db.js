@@ -67,6 +67,10 @@ const MIGRATIONS = [
   `
   ALTER TABLE members ADD COLUMN link_enc TEXT;
   `,
+  // v4: season chosen by an admin as the active one. NULL = automatic (by date).
+  `
+  ALTER TABLE team ADD COLUMN active_season_id INTEGER REFERENCES seasons(id) ON DELETE SET NULL;
+  `,
 ];
 
 export function openDb(file) {

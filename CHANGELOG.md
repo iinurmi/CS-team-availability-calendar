@@ -13,6 +13,10 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 ## [Unreleased]
 
 ### Added
+- **Active season.** Admins choose which season everyone sees (Admin → Seasons → *Active season*), or leave it on *Automatic*. Switching no longer requires deleting a season, and bots/AI follow the active season. ⚠️ Deploy: adds a database migration (automatic; back up first).
+- **Jump to any week:** tap the week title (top or bottom) to pick from all weeks of the season. The calendar opens on the current week if the season is running, otherwise on its first week.
+- **Copy names (Team view):** tap a time, then **Copy names** to copy who's available, ready to paste in the team chat.
+- **"No times available this week"** box in the Team view: everyone without a single available time that week (not answered or can't play), with a **Copy** button.
 - **Week navigation at the bottom too** (My times and Team). After filling in a week, go straight to the next one without scrolling up. Switching weeks jumps to the start of the new week.
 - **See login links again.** Players tap **My link** in the header to see their own link, e.g. to log in on a new phone. Admins can **Show link** for any member. Links are stored encrypted, with the key kept outside the database (`data/link.key`, created automatically). Links made before this version can't be shown, and the app offers to create a new one. ⚠️ Deploy: adds a database migration (automatic; back up first). A key file appears in `data/`, so keep the data folder private.
 - **Admin password login (optional).** Admins can log in with nickname + password as well as their link. The password is set on the server with `set-password "Nick" --generate` and saved in a password manager. It needs at least 16 characters, is stored as a slow scrypt hash, and login attempts are rate limited. ⚠️ Deploy: this adds a database migration (runs automatically on start; back up first).

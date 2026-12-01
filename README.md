@@ -67,6 +67,12 @@ In Docker: `docker compose exec app node src/cli.js set-password "YourNick" --ge
 
 Admin → Seasons → **New season**. Pick start and end dates (max 200 days), game days and start times. Seasons can't overlap. You can edit dates and times at any point. Answers for times you remove stay hidden in the database.
 
+**Active season:** Admin → Seasons → *Active season* chooses what everyone sees, and what bots read. **Automatic** (default) picks the season running today, or the next one coming. Pick a season to switch everyone to it, e.g. to start filling in next season early, with no need to delete the old one.
+
+**Weeks:** the calendar opens on the current week while a season is running, otherwise on the season's first week. Tap the week title (top or bottom) to jump to any week.
+
+**Team view tools:** tap a time to see who's available, then **Copy names**. The *No times available this week* box lists everyone with no available time that week (not answered, or can't play), with a **Copy** button for reminders.
+
 ## API for bots and AI
 
 Create a key in Admin → API keys, then:

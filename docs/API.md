@@ -18,7 +18,7 @@ The ready-made input for reminder messages, covering today plus N days.
 
 ## `GET /api/v1/overview?from=&to=` or `?days=14`
 
-The full grid for the current season.
+The full grid for the active season: the one an admin made active, otherwise the season running today, or the next one.
 
 ```json
 {

@@ -53,7 +53,7 @@ export function createApp({ db, config }) {
   const passwordGlobalLimiter = rateLimiter({ windowMs: 60 * 60 * 1000, max: config.passwordGlobalMax ?? 30 });
 
   const q = (sql) => db.prepare(sql);
-  const team = () => q('SELECT name, min_players, timezone FROM team WHERE id = 1').get();
+  const team = () => q('SELECT name, min_players, timezone, active_season_id FROM team WHERE id = 1').get();
   const today = () => todayIn(team().timezone);
 
   function clientIp(req) {
@@ -122,7 +122,11 @@ export function createApp({ db, config }) {
   const allSeasons = () => q('SELECT * FROM seasons ORDER BY start_date').all().map(seasonRow);
   const seasonForDate = (date) =>
     seasonRow(q('SELECT * FROM seasons WHERE start_date <= ? AND end_date >= ?').get(date, date));
+  /** The season everyone sees by default: the one an admin made active, otherwise chosen by date. */
   function currentSeason() {
+    const { active_season_id: activeId } = q('SELECT active_season_id FROM team WHERE id = 1').get();
+    const active = activeId ? getSeason(activeId) : null;
+    if (active) return active;
     const t = today();
     return (
       seasonForDate(t) ||
@@ -219,7 +223,9 @@ export function createApp({ db, config }) {
   route('GET', '/api/seasons', (ctx) => {
     requireMember(ctx);
     const cur = currentSeason();
-    return { seasons: allSeasons(), current_id: cur?.id ?? null };
+    const { active_season_id: activeId } = team();
+    // current_id = the season shown by default; active_season_id = chosen by an admin (null = automatic by date)
+    return { seasons: allSeasons(), current_id: cur?.id ?? null, active_season_id: activeId ?? null };
   });
 
   // Team overview for a season (any logged-in member)
@@ -396,7 +402,9 @@ export function createApp({ db, config }) {
   });
   route('DELETE', '/api/admin/seasons/:id', (ctx) => {
     requireAdmin(ctx);
-    q('DELETE FROM seasons WHERE id = ?').run(Number(ctx.params.id));
+    const id = Number(ctx.params.id);
+    q('UPDATE team SET active_season_id = NULL WHERE id = 1 AND active_season_id = ?').run(id);
+    q('DELETE FROM seasons WHERE id = ?').run(id);
     return { ok: true };
   });
 
@@ -411,6 +419,13 @@ export function createApp({ db, config }) {
     if (b.timezone !== undefined) {
       if (!isValidTimezone(b.timezone)) throw bad('unknown timezone');
       q('UPDATE team SET timezone = ? WHERE id = 1').run(b.timezone);
+    }
+    if (b.active_season_id !== undefined) {
+      // null = automatic (by date); otherwise the id of an existing season
+      if (b.active_season_id !== null && !(Number.isInteger(b.active_season_id) && getSeason(b.active_season_id))) {
+        throw bad('active_season_id must be an existing season id or null');
+      }
+      q('UPDATE team SET active_season_id = ? WHERE id = 1').run(b.active_season_id);
     }
     return { team: team() };
   });

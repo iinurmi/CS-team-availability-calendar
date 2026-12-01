@@ -128,12 +128,16 @@ async function boot() {
 async function loadSeasons(keepWeek = false) {
   const r = await api('GET', '/api/seasons');
   S.seasons = r.seasons;
-  if (!S.seasons.some((s) => s.id === S.seasonId)) S.seasonId = r.current_id;
-  const s = season();
-  if (s && (!keepWeek || !S.weekStart)) {
-    const anchor = S.today < s.start_date ? s.start_date : S.today > s.end_date ? s.start_date : S.today;
-    S.weekStart = mondayOf(anchor);
-  }
+  S.activeSeasonId = r.active_season_id;
+  const changed = S.seasonId !== r.current_id;
+  S.seasonId = r.current_id; // always follow the season the admin made active (or the automatic one)
+  if (season() && (changed || !keepWeek || !S.weekStart)) S.weekStart = defaultWeek(season());
+}
+
+/** This week if the season is running, otherwise the season's first week. */
+function defaultWeek(s) {
+  const running = S.today >= s.start_date && S.today <= s.end_date;
+  return mondayOf(running ? S.today : s.start_date);
 }
 
 function setTab(tab) {
@@ -232,12 +236,27 @@ function weekNav(position = 'top') {
   const isThisWeek = mondayOf(S.today) === S.weekStart;
   return h('div', { class: 'weeknav' + (position === 'bottom' ? ' weeknav-bottom' : ''), id: position === 'top' ? 'weektop' : null },
     h('button', { class: 'iconbtn', 'aria-label': 'Previous week', disabled: !prevOk, onclick: () => go(-1) }, '‹'),
-    h('div', { class: 'label' },
-      `Week ${weekNo(S.weekStart)}${isThisWeek ? ' · this week' : ''}`,
+    h('div', { class: 'label weekpick' },
+      `Week ${weekNo(S.weekStart)}${isThisWeek ? ' · this week' : ''} ▾`,
       h('small', { text: `${fmt(S.weekStart)} – ${fmt(addDays(S.weekStart, 6))} · ${s.name}` }),
+      weekSelect(s),
     ),
     h('button', { class: 'iconbtn', 'aria-label': 'Next week', disabled: !nextOk, onclick: () => go(1) }, '›'),
   );
+}
+
+// Invisible native <select> laid over the week title: tapping the title opens the phone's own picker
+// with every week of the season.
+function weekSelect(s) {
+  const thisWeek = mondayOf(S.today);
+  const weeks = [];
+  for (let w = mondayOf(s.start_date); w <= s.end_date; w = addDays(w, 7)) weeks.push(w);
+  return h('select', {
+    class: 'weekselect',
+    'aria-label': 'Jump to week',
+    onchange: (e) => { S.weekStart = e.target.value; S.openCell = null; S.scrollToWeek = true; render(); },
+  }, weeks.map((w) => h('option', { value: w, selected: w === S.weekStart },
+    `Week ${weekNo(w)} · ${fmt(w)}–${fmt(addDays(w, 6))}${w === thisWeek ? ' · this week' : ''}`)));
 }
 
 // ---------- My times ----------
@@ -364,6 +383,19 @@ function teamView() {
   const min = ov.min_players;
   const wrap = h('div', {}, weekNav());
 
+  // Players with no available time on any day of this week (not answered, or "can't play" everywhere).
+  if (ov.days.length) {
+    const everyone = new Set(ov.days.flatMap((d) => [...d.answered, ...d.not_answered]));
+    const someTime = new Set(ov.days.flatMap((d) => d.slots.flatMap((x) => x.available)));
+    const none = [...everyone].filter((n) => !someTime.has(n)).sort((a, b) => a.localeCompare(b));
+    const weekText = `Week ${weekNo(S.weekStart)} (${fmt(S.weekStart)}–${fmt(addDays(S.weekStart, 6))})`;
+    wrap.append(h('div', { class: 'card notimes' },
+      h('div', { class: 'dayhead' },
+        h('span', { class: 'd', text: none.length ? `No times available this week (${none.length})` : 'Everyone has at least one time this week ✓' }),
+        none.length ? h('button', { class: 'btn small', onclick: () => copyText(`${weekText} – no times available: ${none.join(', ')}`) }, 'Copy') : null),
+      none.length ? h('div', { class: 'names', text: none.join(', ') }) : null));
+  }
+
   const best = ov.best_slots.slice(0, 8);
   wrap.append(h('h2', { text: best.length ? `Slots with ${min}+ players` : `No slot with ${min}+ players yet this week` }));
   if (best.length) {
@@ -384,7 +416,9 @@ function teamView() {
     }
     const open = day.slots.find((x) => S.openCell === `${day.date}|${x.time}`);
     const details = h('div', { class: 'names' },
-      open && h('div', {}, h('b', { text: `${open.time} available (${open.count}): ` }), open.available.join(', ') || '–'),
+      open && h('div', { class: 'slotnames' },
+        h('div', {}, h('b', { text: `${open.time} available (${open.count}): ` }), open.available.join(', ') || '–'),
+        open.count > 0 && h('button', { class: 'btn small', onclick: () => copyText(`${WD[day.weekday]} ${fmt(day.date)} ${open.time} – available (${open.count}): ${open.available.join(', ')}`) }, 'Copy names')),
       day.not_answered.length > 0 && h('div', {}, h('b', { text: 'Not answered: ' }), day.not_answered.join(', ')),
     );
     wrap.append(h('div', { class: 'card' + (day.date < S.today ? ' past' : '') + (day.date === S.today ? ' today' : '') },
@@ -398,6 +432,22 @@ function teamView() {
   if (!ov.days.length) wrap.append(h('div', { class: 'empty', text: 'No game days this week.' }));
   wrap.append(weekNav('bottom'));
   return wrap;
+}
+
+/** Copy text to the clipboard; falls back to a hidden text box where the Clipboard API isn't available. */
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = h('textarea', { readonly: true, class: 'copybuffer' });
+    ta.value = text;
+    document.body.append(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (!ok) return toast('Could not copy on this device', true);
+  }
+  toast('Copied ✓');
 }
 
 // Shows a login link with Copy / Share / Hide inside `slot`.
@@ -440,7 +490,7 @@ async function toggleMyLink() {
 
 // ---------- Admin ----------
 async function adminView() {
-  const [{ members }, { keys }] = await Promise.all([api('GET', '/api/admin/members'), api('GET', '/api/admin/api-keys')]);
+  const [{ members }, { keys }] = await Promise.all([api('GET', '/api/admin/members'), api('GET', '/api/admin/api-keys'), loadSeasons(true)]);
   S.members = members.filter((m) => m.active);
   const wrap = h('div');
   const refresh = async () => { await loadSeasons(true); render(); };
@@ -505,6 +555,21 @@ async function adminView() {
 
   // Seasons
   wrap.append(h('h2', { text: 'Seasons' }));
+  if (S.seasons.length) {
+    const auto = S.activeSeasonId === null;
+    const current = season();
+    const pick = h('select', { 'aria-label': 'Active season', onchange: run(async (e) => {
+      const v = e.target.value;
+      await api('PATCH', '/api/admin/team', { active_season_id: v === 'auto' ? null : Number(v) });
+      toast('Active season saved ✓');
+      await refresh();
+    }) },
+      h('option', { value: 'auto', selected: auto }, `Automatic by date${auto && current ? ` (now: ${current.name})` : ''}`),
+      S.seasons.map((x) => h('option', { value: x.id, selected: !auto && x.id === S.activeSeasonId }, `${x.name} (${fmt(x.start_date)}${x.start_date.slice(0, 4)} – ${fmt(x.end_date)}${x.end_date.slice(0, 4)})`)));
+    wrap.append(h('div', { class: 'card' },
+      h('label', { text: 'Active season (what everyone sees, and what bots read)' }), pick,
+      h('p', { class: 'hint', text: 'Automatic picks the season running today, or the next one coming. Choose a season to switch everyone to it, e.g. to start filling in next season early.' })));
+  }
   for (const s of S.seasons) wrap.append(seasonForm(s, refresh, run));
   const last = S.seasons[S.seasons.length - 1];
   const nextStart = last ? addDays(last.end_date, 1) : mondayOf(S.today);
@@ -544,12 +609,16 @@ function seasonForm(s, refresh, run) {
   const drawDays = () => dayChips.replaceChildren(...[1, 2, 3, 4, 5, 6, 7].map((d) => h('button', { type: 'button', class: 'chip' + (days.has(d) ? ' on' : ''), onclick: () => { days.has(d) ? days.delete(d) : days.add(d); drawDays(); } }, WD[d])));
   drawDays();
   const body = () => ({ name: name.value, start_date: start.value, end_date: end.value, slot_times: [...times].sort(), weekdays: [...days].sort() });
+  const heading = isNew ? null : h('div', { class: 'dayhead' },
+    h('span', { class: 'd', text: s.name }),
+    s.id === S.seasonId ? h('span', { class: 'badge ok', text: S.activeSeasonId === null ? 'Active (automatic)' : 'Active' }) : null);
   const form = h('form', { class: isNew ? '' : 'card', onsubmit: run(async () => {
     if (isNew) await api('POST', '/api/admin/seasons', body());
     else await api('PATCH', `/api/admin/seasons/${s.id}`, body());
     toast('Season saved ✓');
     await refresh();
   }) },
+    heading,
     h('label', { text: 'Name' }), name,
     h('div', { class: 'grid2' }, h('div', {}, h('label', { text: 'Starts' }), start), h('div', {}, h('label', { text: 'Ends' }), end)),
     h('label', { text: 'Game days' }), dayChips,
