@@ -1,0 +1,36 @@
+# CS Team Calendar: project guide for Claude
+
+A mobile-first availability calendar for a CS2 team. Public GitHub repo, self-hosted (Hetzner + Docker). The maintainer is not a full-time developer, so explain changes in plain language and keep steps safe and click-by-click.
+
+## Stack (see docs/decisions/ for why)
+- Node.js 22, **zero npm dependencies**: `node:http`, `node:sqlite`, `node:test`. Don't add packages without a new decision record.
+- `src/app.js` has routes, auth and authorization. `src/logic.js` has pure date, validation and overview helpers. `src/db.js` has the schema and migrations. `src/cli.js` has admin commands.
+- `public/` is plain JS and CSS, with no build step. Put user data into the DOM only via `textContent` (never `innerHTML`). The CSP forbids inline scripts and styles.
+- Don't use `window.confirm()`, because in-app browsers block it. Use `confirmButton()` in `public/app.js`.
+
+## Commands
+- `npm run dev`: local server with auto-reload, at http://localhost:3000
+- `npm test`: security and logic tests (must pass before every commit)
+- `npm run docker:test`: builds and checks the production image (needs Docker Desktop)
+- `npm run create-admin -- "Nick"` / `npm run seed-demo` / `npm run backup`
+
+## Workflow for every change
+1. Make the change. Keep the UI usable at phone width (375px).
+2. **Tests:**
+   - A new or changed API endpoint needs a test in `test/security.test.js` covering anonymous (401), player (403 where relevant) and admin access.
+   - Logic changes need tests in `test/logic.test.js`.
+3. Run `npm test`. For UI changes, also check in the browser at mobile size.
+4. **Add a line to `CHANGELOG.md` under Unreleased**, in plain language. Mark anything needed at deploy time with **⚠️ Deploy:**.
+5. If the change is hard to reverse or changes a past choice (auth, database, hosting, data model), **add a decision record** in `docs/decisions/`.
+6. Update `docs/API.md` if `/api/v1` responses change, since bots and AI depend on it.
+7. Commit only when the user asks.
+
+When the user wants to publish a version or update the server, use the **release** skill (`.claude/skills/release/`).
+
+## Rules that must not break
+- Players may only edit **their own** availability, and only for today and later. Admins can edit anyone.
+- API keys are **read-only** and only valid on `/api/v1/*`.
+- Store tokens and keys only as hashes. Never log or print them, except the one-time link or key shown to the admin.
+- Database changes go into a **new** migration at the end of `MIGRATIONS` in `src/db.js`. Never edit an old one.
+- Never commit `data/`, `.env` or real player data. The repo is public.
+- Times are match **start times**, shown as `HH:MM` everywhere.

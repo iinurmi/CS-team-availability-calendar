@@ -1,0 +1,31 @@
+# Decision records
+
+Short notes on **why** the project is built the way it is, so nobody (human or AI) undoes a choice without knowing the reason.
+
+- One file per decision: `NNNN-short-title.md`, numbered in order.
+- Don't edit old decisions. If one changes, write a new record that replaces it and mark the old one **Superseded by NNNN**.
+- Write one when a choice is hard to reverse or someone would reasonably ask "why not X?" Examples: changing how login works, the database, the hosting, or the data model.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-zero-dependencies.md) | Plain Node.js with zero npm dependencies | Accepted |
+| [0002](0002-personal-login-links.md) | Personal secret links instead of passwords | Accepted |
+| [0003](0003-start-times-model.md) | Availability = match start times, stored per slot | Accepted |
+| [0004](0004-sqlite-single-file.md) | SQLite in one file, self-hosted with Docker | Accepted |
+
+Template:
+
+```markdown
+# NNNN. Title
+
+Date: YYYY-MM-DD · Status: Accepted
+
+## Context
+What problem or question made us decide?
+
+## Decision
+What we chose.
+
+## Consequences
+What gets easier, what gets harder, what would make us revisit it.
+```

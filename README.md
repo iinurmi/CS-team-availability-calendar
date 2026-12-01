@@ -76,6 +76,11 @@ See [docs/DEPLOY-HETZNER.md](docs/DEPLOY-HETZNER.md) (Docker and Caddy, with aut
 - Discord reminder bot using `/api/v1/reminders`
 - Discord bot to schedule matches
 
+## Project history
+
+- [CHANGELOG.md](CHANGELOG.md): what changed in each version
+- [docs/decisions/](docs/decisions/): why key things are built the way they are
+
 ## Security
 
 See [SECURITY.md](SECURITY.md).
