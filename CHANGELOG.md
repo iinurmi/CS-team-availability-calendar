@@ -12,6 +12,9 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+### Changed
+- GitHub Actions now use `actions/checkout@v5` and `actions/setup-node@v5`, which removes the Node 20 deprecation warning.
+
 ## [0.1.0] – 2026-12-01
 
 First version, replacing the Google Sheets calendar.
