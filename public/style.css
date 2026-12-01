@@ -166,3 +166,5 @@ input[type=password] { width: 100%; background: var(--bg); border: 1px solid var
 .mylink:empty { display: none; }
 .mylink .linkbox { margin-top: 12px; }
 .linkhint { word-break: normal; overflow-wrap: break-word; }
+.weeknav { scroll-margin-top: 64px; }
+.weeknav-bottom { margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); }

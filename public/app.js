@@ -150,6 +150,10 @@ async function render() {
     if (!season()) return main.replaceChildren(noSeason());
     await loadWeekData();
     main.replaceChildren(S.tab === 'my' ? myView() : teamView());
+    if (S.scrollToWeek) {
+      S.scrollToWeek = false;
+      $('weektop')?.scrollIntoView({ block: 'start' });
+    }
   } catch (e) {
     renderError(e);
   }
@@ -218,13 +222,15 @@ function noSeason() {
 }
 
 // ---------- week navigation (shared) ----------
-function weekNav() {
+// Week switcher. Shown at the top and again at the bottom of the week, so a player who scrolled
+// down can move on to the next week. Switching always jumps back to the start of the new week.
+function weekNav(position = 'top') {
   const s = season();
   const prevOk = addDays(S.weekStart, -1) >= s.start_date;
   const nextOk = addDays(S.weekStart, 7) <= s.end_date;
-  const go = (n) => { S.weekStart = addDays(S.weekStart, 7 * n); S.openCell = null; render(); };
+  const go = (n) => { S.weekStart = addDays(S.weekStart, 7 * n); S.openCell = null; S.scrollToWeek = true; render(); };
   const isThisWeek = mondayOf(S.today) === S.weekStart;
-  return h('div', { class: 'weeknav' },
+  return h('div', { class: 'weeknav' + (position === 'bottom' ? ' weeknav-bottom' : ''), id: position === 'top' ? 'weektop' : null },
     h('button', { class: 'iconbtn', 'aria-label': 'Previous week', disabled: !prevOk, onclick: () => go(-1) }, '‹'),
     h('div', { class: 'label' },
       `Week ${weekNo(S.weekStart)}${isThisWeek ? ' · this week' : ''}`,
@@ -347,6 +353,7 @@ function myView() {
       slots,
     ));
   }
+  wrap.append(weekNav('bottom'));
   return wrap;
 }
 
@@ -389,6 +396,7 @@ function teamView() {
     ));
   }
   if (!ov.days.length) wrap.append(h('div', { class: 'empty', text: 'No game days this week.' }));
+  wrap.append(weekNav('bottom'));
   return wrap;
 }
 

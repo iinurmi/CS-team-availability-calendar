@@ -13,6 +13,7 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 ## [Unreleased]
 
 ### Added
+- **Week navigation at the bottom too** (My times and Team). After filling in a week, go straight to the next one without scrolling up. Switching weeks jumps to the start of the new week.
 - **See login links again.** Players tap **My link** in the header to see their own link, e.g. to log in on a new phone. Admins can **Show link** for any member. Links are stored encrypted, with the key kept outside the database (`data/link.key`, created automatically). Links made before this version can't be shown, and the app offers to create a new one. ⚠️ Deploy: adds a database migration (automatic; back up first). A key file appears in `data/`, so keep the data folder private.
 - **Admin password login (optional).** Admins can log in with nickname + password as well as their link. The password is set on the server with `set-password "Nick" --generate` and saved in a password manager. It needs at least 16 characters, is stored as a slow scrypt hash, and login attempts are rate limited. ⚠️ Deploy: this adds a database migration (runs automatically on start; back up first).
 - **Log out** button in the header.
