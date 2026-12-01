@@ -24,6 +24,7 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 - HEAD requests (used by uptime monitors such as UptimeRobot) now get the same answer as a normal page load, instead of "404 not found".
 
 ### Changed
+- **Self-hosting guide** (`docs/SELF-HOSTING.md`, replaces `docs/DEPLOY-HETZNER.md`): 11 numbered steps from buying a domain to backups, plus first steps in the app, restoring backups, moving servers and a troubleshooting table based on the real first deployment. The README has a short summary.
 - GitHub Actions now use `actions/checkout@v5` and `actions/setup-node@v5`, which removes the Node 20 deprecation warning.
 - Deploy guide rewritten for first-time server users. It covers SSH key setup, 2026 prices, testing the server before the domain is active (step 3a), checking DNS, and a backup before every update.
 

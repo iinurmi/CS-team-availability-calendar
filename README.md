@@ -9,6 +9,24 @@ A mobile-first availability calendar for a Counter-Strike team. Players mark whi
 - **Zero dependencies:** Node.js 22 standard library only (built-in SQLite). Nothing to `npm install`, small attack surface.
 - **Easy to move:** everything is in one file, `data/calendar.db`. To move to a new server, copy that file.
 
+## Host your own (summary)
+
+Full step-by-step guide, with troubleshooting: **[docs/SELF-HOSTING.md](docs/SELF-HOSTING.md)**. About 45 minutes, ~€6/month.
+
+1. **Get a domain**, and decide the address: `https://yourteam.fi/cs-kalenteri` or `https://cal.yourteam.fi`.
+2. **Create a small Linux server** (e.g. Hetzner, Ubuntu 24.04) with your SSH key, and a firewall allowing ports 22, 80 and 443.
+3. **On the server:** install Docker, then:
+
+   ```bash
+   git clone https://github.com/iinurmi/CS-team-availability-calendar.git /opt/calendar && cd /opt/calendar
+   printf 'BASE_URL=https://yourteam.fi/cs-kalenteri\nDOMAIN=yourteam.fi\n' > .env && mkdir -p data && chown 1000:1000 data
+   ```
+
+4. **Point the domain** (DNS A record) to the server's IP.
+5. **Start it:** `docker compose up -d --build`. HTTPS is set up automatically.
+6. **Create your admin:** `docker compose exec app node src/cli.js create-admin "YourNick"`, open the printed link, then add your season and players in the **Admin** tab.
+7. **Turn on daily backups** (one command, in the guide).
+
 ## Run on your laptop
 
 Requires Node.js 22.13 or newer (`node -v`).
@@ -77,7 +95,7 @@ The same check also runs on GitHub Actions on every push.
 
 ## Deploy
 
-See [docs/DEPLOY-HETZNER.md](docs/DEPLOY-HETZNER.md) (Docker and Caddy, with automatic HTTPS). The same steps work on any Linux server. The app can live on its own subdomain (`https://cal.example.fi`) or under a path (`https://example.fi/cs-kalenteri`). Set this with `BASE_URL`.
+See [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md) (Docker and Caddy, with automatic HTTPS). The same steps work on any Linux server. The app can live on its own subdomain (`https://cal.example.fi`) or under a path (`https://example.fi/cs-kalenteri`). Set this with `BASE_URL`.
 
 ## Roadmap ideas
 
