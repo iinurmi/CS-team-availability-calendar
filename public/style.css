@@ -178,3 +178,6 @@ input[type=password] { width: 100%; background: var(--bg); border: 1px solid var
 .notimes .names { margin-top: 0; }
 .copybuffer { position: fixed; top: -100px; left: 0; opacity: 0; }
 .namebox input { margin-bottom: 8px; }
+.member .nm .discord { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+.member .nm .discord.missing { font-style: italic; }
+

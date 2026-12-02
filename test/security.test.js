@@ -43,6 +43,38 @@ test('members can rename themselves; admins can rename anyone', async () => {
   assert.equal((await t.req('PATCH', `/api/admin/members/${dave.id}`, { cookie: adminCookie, body: { name: 'Bob' } })).status, 409);
 });
 
+test('Discord usernames: own via /api/me, anyone by admin, shown to readers', async () => {
+  const erin = t.addMember('Erin');
+  const erinCookie = await t.login(erin);
+  const me = (cookie, body) => t.req('PATCH', '/api/me', { cookie, body });
+  assert.equal((await me(undefined, { discord_username: 'x_x' })).status, 401);
+  const r = await me(erinCookie, { discord_username: ' @_Mahboy ' });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.member.discord_username, '_mahboy'); // @ dropped, lowercased
+  assert.equal(r.json.member.name, 'Erin'); // name untouched
+  assert.equal((await me(erinCookie, { discord_username: 'has space' })).status, 400);
+  assert.equal((await me(erinCookie, { discord_username: 'a' })).status, 400);
+  assert.equal((await me(erinCookie, { discord_username: 'a..b' })).status, 400);
+  // players cannot set someone else's
+  assert.equal((await t.req('PATCH', `/api/admin/members/${bob.id}`, { cookie: erinCookie, body: { discord_username: 'bobby' } })).status, 403);
+  // taken by another member
+  const a = await t.req('PATCH', `/api/admin/members/${bob.id}`, { cookie: adminCookie, body: { discord_username: 'bob.cs' } });
+  assert.equal(a.status, 200);
+  assert.equal(a.json.member.discord_username, 'bob.cs');
+  assert.equal((await me(erinCookie, { discord_username: 'BOB.CS' })).status, 409);
+  // a failed change saves nothing (name + taken username in one request)
+  assert.equal((await me(erinCookie, { name: 'Erin2', discord_username: 'bob.cs' })).status, 409);
+  assert.equal((await t.req('GET', '/api/me', { cookie: erinCookie })).json.member.name, 'Erin');
+  // overview maps names to usernames
+  const ov = await t.req('GET', '/api/overview', { cookie: aliceCookie });
+  assert.equal(ov.json.discord_usernames.Erin, '_mahboy');
+  assert.equal(ov.json.discord_usernames.Bob, 'bob.cs');
+  // empty clears it
+  assert.equal((await me(erinCookie, { discord_username: '' })).json.member.discord_username, null);
+  assert.equal((await t.req('GET', '/api/v1/overview', { cookie: aliceCookie })).json.discord_usernames.Erin, undefined);
+  await t.req('PATCH', `/api/admin/members/${bob.id}`, { cookie: adminCookie, body: { discord_username: null } });
+});
+
 // ---- authentication ----
 test('API requires login', async () => {
   for (const p of ['/api/me', '/api/seasons', '/api/overview', '/api/my']) {

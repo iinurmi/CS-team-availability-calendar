@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOverview, cleanMemberName, isDate, mondayOf, seasonDates, validateSeason } from '../src/logic.js';
+import { buildOverview, cleanDiscordUsername, cleanMemberName, isDate, mondayOf, seasonDates, validateSeason } from '../src/logic.js';
 import { startTestServer } from './helpers.js';
 import { addDays } from '../src/logic.js';
 
@@ -60,4 +60,14 @@ test('cleanMemberName drops a leading @ and keeps the rest', () => {
   assert.equal(cleanMemberName('Mr@x'), 'Mr@x');
   assert.throws(() => cleanMemberName('@'));
   assert.throws(() => cleanMemberName(42));
+});
+
+test('cleanDiscordUsername follows Discord username rules', () => {
+  assert.equal(cleanDiscordUsername('@_Mahboy'), '_mahboy');
+  assert.equal(cleanDiscordUsername('super.seppo_99'), 'super.seppo_99');
+  assert.equal(cleanDiscordUsername('  '), null);
+  assert.equal(cleanDiscordUsername(null), null);
+  for (const bad of ['a', 'x'.repeat(33), 'has space', 'a..b', 'ruu-tana', 'name#1234', 42]) {
+    assert.throws(() => cleanDiscordUsername(bad), String(bad));
+  }
 });

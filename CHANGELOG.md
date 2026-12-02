@@ -12,6 +12,15 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+## [0.3.0] – 2026-12-02
+
+### Added
+- **Discord usernames.** Everyone can add their Discord username (the unique one, like `_mahboy`, not the display name) in **Profile**. Admins can add it for anyone with **Edit name** in Admin → Members, where you can also see who is still missing one. **Copy names** now copies `@_mahboy` so Discord really pings them; players without a username are copied as their plain name. ⚠️ Deploy: adds a database migration (automatic; back up first).
+- The bot/AI API (`/api/v1/overview` and `/api/v1/reminders`) now includes `discord_usernames`, so bots can ping players too.
+
+### Changed
+- Admin → Members: **Rename** is now **Edit name** and covers both the name and the Discord username.
+
 ## [0.2.0] – 2026-12-02
 
 ### Added

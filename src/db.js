@@ -71,6 +71,11 @@ const MIGRATIONS = [
   `
   ALTER TABLE team ADD COLUMN active_season_id INTEGER REFERENCES seasons(id) ON DELETE SET NULL;
   `,
+  // v5: optional Discord username (e.g. "_mahboy"), used when copying names as @mentions. Stored lowercase.
+  `
+  ALTER TABLE members ADD COLUMN discord_username TEXT;
+  CREATE UNIQUE INDEX members_discord_username ON members(discord_username) WHERE discord_username IS NOT NULL;
+  `,
 ];
 
 export function openDb(file) {

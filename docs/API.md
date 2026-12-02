@@ -11,6 +11,7 @@ The ready-made input for reminder messages, covering today plus N days.
   "team": { "name": "Our team", "min_players": 5, "timezone": "Europe/Helsinki" },
   "from": "2026-08-03", "to": "2026-08-09",
   "members_missing_days": { "Player3": ["2026-08-05", "2026-08-06"] },
+  "discord_usernames": { "Player3": "_player3" },
   "best_slots": [ { "date": "2026-08-09", "time": "20:00", "count": 6, "available": ["..."] } ],
   "days_without_enough_players": ["2026-08-04"]
 }
@@ -31,10 +32,13 @@ The full grid for the active season: the one an admin made active, otherwise the
       "answered": ["A", "B"], "not_answered": ["C"]
     }
   ],
-  "best_slots": [ { "date": "2026-08-09", "time": "20:00", "count": 6, "available": ["..."] } ]
+  "best_slots": [ { "date": "2026-08-09", "time": "20:00", "count": 6, "available": ["..."] } ],
+  "discord_usernames": { "A": "_a_player" }
 }
 ```
 
+`discord_usernames` maps a member's name to their Discord username, only for members who have set one. To ping someone in Discord, write `@` + the username (e.g. `@_a_player`). Members missing from the map have no username: write their plain name.
+
 ## Example AI prompt for a reminder
 
-> Call `/api/v1/reminders?days=7`. Write a short, friendly message to the team chat that tags the players in `members_missing_days` and lists the top three `best_slots`.
+> Call `/api/v1/reminders?days=7`. Write a short, friendly message to the team chat that tags the players in `members_missing_days` (as `@username` from `discord_usernames` where available) and lists the top three `best_slots`.

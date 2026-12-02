@@ -64,6 +64,21 @@ export function cleanMemberName(name) {
   return cleanName(typeof name === 'string' ? name.trim().replace(/^@+/, '') : name);
 }
 
+/**
+ * A Discord username (the unique one, e.g. "_mahboy", not the display name).
+ * Returns null to clear it. Rules: 2-32 characters, a-z 0-9 _ . and no "..". A typed "@" and capitals are accepted.
+ */
+export function cleanDiscordUsername(input) {
+  if (input === null) return null;
+  if (typeof input !== 'string') throw bad('discord_username must be text');
+  const u = input.trim().replace(/^@+/, '').toLowerCase();
+  if (u === '') return null;
+  if (!/^[a-z0-9_.]{2,32}$/.test(u) || u.includes('..')) {
+    throw bad('Discord username must be 2-32 characters: letters a-z, numbers, _ and . (like _mahboy)');
+  }
+  return u;
+}
+
 export function validateSeason(input, existing = {}) {
   const s = { ...existing, ...input };
   const name = cleanName(s.name ?? '');

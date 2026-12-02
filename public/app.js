@@ -434,8 +434,11 @@ function teamView() {
   return wrap;
 }
 
-/** Names as Discord mentions for pasting in the team chat: "@Ruutana, @Super-Seppo". */
-const mentions = (names) => names.map((n) => `@${n}`).join(', ');
+/**
+ * Names for pasting in Discord: "@_mahboy" for members with a Discord username (pings them),
+ * the plain name for the rest (an @ that doesn't match a username wouldn't ping anyway).
+ */
+const mentions = (names) => names.map((n) => (S.overview?.discord_usernames?.[n] ? `@${S.overview.discord_usernames[n]}` : n)).join(', ');
 
 /** Copy text to the clipboard; falls back to a hidden text box where the Clipboard API isn't available. */
 async function copyText(text) {
@@ -473,15 +476,23 @@ function showWho() {
   $('who').textContent = S.me.name + (S.me.role === 'admin' ? ' · admin' : '');
 }
 
-/** Form to rename someone. Calls `save(newName)`; shows the error and keeps the form open if it fails. */
-function nameForm(current, hint, save, onClose) {
-  const input = h('input', { type: 'text', value: current, maxlength: 33, required: true, 'aria-label': 'Name', autocomplete: 'off', autocapitalize: 'none', spellcheck: false });
+/**
+ * Form for someone's name and Discord username. Calls `save({ name, discord_username })`;
+ * shows the error and keeps the form open if it fails.
+ */
+function nameForm(member, hint, save, onClose) {
+  const name = h('input', { type: 'text', value: member.name, maxlength: 33, required: true, autocomplete: 'off', spellcheck: false });
+  const discord = h('input', { type: 'text', value: member.discord_username || '', maxlength: 33, placeholder: 'e.g. _mahboy', autocomplete: 'off', autocapitalize: 'none', spellcheck: false });
   return h('form', { class: 'linkbox namebox', onsubmit: async (e) => {
     e.preventDefault();
-    try { await save(input.value); } catch (err) { toast(err.message, true); }
+    try { await save({ name: name.value, discord_username: discord.value }); } catch (err) { toast(err.message, true); }
   } },
-    h('div', { class: 'linkhint', text: hint }), input,
-    h('div', { class: 'row' }, h('button', { class: 'btn small primary', type: 'submit' }, 'Save name'),
+    hint && h('div', { class: 'linkhint', text: hint }),
+    h('label', { text: 'Name in the calendar' }), name,
+    h('label', { text: 'Discord username' }),
+    h('div', { class: 'linkhint', text: 'The unique username (Discord → profile → under the display name), not the display name. Used by “Copy names” to ping.' }),
+    discord,
+    h('div', { class: 'row' }, h('button', { class: 'btn small primary', type: 'submit' }, 'Save'),
       onClose && h('button', { class: 'btn small', type: 'button', onclick: onClose }, 'Close')));
 }
 
@@ -490,12 +501,11 @@ function toggleProfile() {
   const slot = $('mylink');
   if (slot.childNodes.length) return slot.replaceChildren();
   const linkSlot = h('div');
-  const hint = 'Your name. Use your Discord username so "Copy names" can ping you (@' + S.me.name + ').'
-    + (S.me.role === 'admin' ? ' If you log in with a password, log in with the new name after changing it.' : '');
-  slot.replaceChildren(nameForm(S.me.name, hint, async (name) => {
-    const r = await api('PATCH', '/api/me', { name });
-    S.me.name = r.member.name; S.members = [];
-    showWho(); toast('Name saved ✓');
+  const hint = S.me.role === 'admin' ? 'If you log in with a password, use your new name after changing it.' : '';
+  slot.replaceChildren(nameForm(S.me, hint, async (change) => {
+    const r = await api('PATCH', '/api/me', change);
+    Object.assign(S.me, r.member); S.members = [];
+    showWho(); toast('Saved ✓');
     slot.replaceChildren(); render();
   }, () => slot.replaceChildren()), linkSlot);
   showMyLink(linkSlot);
@@ -554,18 +564,19 @@ async function adminView() {
       const slot = h('div', { class: 'linkslot' });
       if (pending && pending.id === m.id) afterRender.push(() => linkBox(m.name, pending.link, slot));
       return h('div', { class: 'member' + (m.active ? '' : ' inactive') },
-        h('span', { class: 'nm', text: m.name + (m.role === 'admin' ? ' ★' : '') + (m.has_password ? ' 🔑' : '') }),
+        h('span', { class: 'nm' }, m.name + (m.role === 'admin' ? ' ★' : '') + (m.has_password ? ' 🔑' : ''),
+          h('span', { class: 'discord' + (m.discord_username ? '' : ' missing'), text: m.discord_username ? `@${m.discord_username}` : 'no Discord username' })),
         m.has_password ? confirmButton('Password off', 'Turn off password?', 'btn small', run(async () => {
           await api('PATCH', `/api/admin/members/${m.id}`, { password_off: true }); render();
         })) : null,
         h('button', { class: 'btn small', onclick: () => {
           if (slot.firstChild?.classList?.contains('namebox')) return slot.replaceChildren();
-          slot.replaceChildren(nameForm(m.name, `New name for ${m.name}. Use their Discord username so copied names can ping them.`, async (name) => {
-            const r = await api('PATCH', `/api/admin/members/${m.id}`, { name });
-            if (m.id === S.me.id) { S.me.name = r.member.name; showWho(); }
-            S.members = []; toast('Name saved ✓'); render();
+          slot.replaceChildren(nameForm(m, '', async (change) => {
+            const r = await api('PATCH', `/api/admin/members/${m.id}`, change);
+            if (m.id === S.me.id) { Object.assign(S.me, r.member); showWho(); }
+            S.members = []; toast('Saved ✓'); render();
           }, () => slot.replaceChildren()));
-        } }, 'Rename'),
+        } }, 'Edit name'),
         m.active && h('button', { class: 'btn small', onclick: run(async () => {
           if (slot.firstChild && !slot.firstChild.classList?.contains('namebox')) return slot.replaceChildren();
           const r = await api('GET', `/api/admin/members/${m.id}/link`);

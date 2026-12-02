@@ -15,6 +15,7 @@ Short notes on **why** the project is built the way it is, so nobody (human or A
 | [0005](0005-sub-path-hosting.md) | The app can be hosted under a sub-path | Accepted |
 | [0006](0006-admin-password.md) | Optional admin password, set only from the server | Accepted |
 | [0007](0007-viewable-links.md) | Login links can be viewed again (stored encrypted) | Accepted |
+| [0008](0008-discord-usernames.md) | Discord username per member (not the Discord user ID) | Accepted |
 
 Template:
 

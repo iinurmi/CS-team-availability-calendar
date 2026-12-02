@@ -10,7 +10,7 @@ import {
   verifyPassword,
 } from './auth.js';
 import {
-  HttpError, bad, addDays, buildOverview, cleanMemberName, cleanName, isDate, isTime, isValidTimezone,
+  HttpError, bad, addDays, buildOverview, cleanDiscordUsername, cleanMemberName, cleanName, isDate, isTime, isValidTimezone,
   isoWeekday, seasonRow, todayIn, validateSeason,
 } from './logic.js';
 
@@ -69,7 +69,7 @@ export function createApp({ db, config }) {
     const sid = parseCookies(req.headers.cookie)[SESSION_COOKIE];
     if (!sid || sid.length > 100) return null;
     const row = q(
-      `SELECT m.id, m.name, m.role FROM sessions s JOIN members m ON m.id = s.member_id
+      `SELECT m.id, m.name, m.role, m.discord_username FROM sessions s JOIN members m ON m.id = s.member_id
        WHERE s.id_hash = ? AND s.expires_at > ? AND m.active = 1`,
     ).get(hash(sid), Date.now());
     return row || null;
@@ -140,11 +140,14 @@ export function createApp({ db, config }) {
     );
     if (clash) throw new HttpError(409, `overlaps with season "${clash.name}"`);
   }
-  const activeMembers = () => q('SELECT id, name FROM members WHERE active = 1 ORDER BY name').all();
+  const activeMembers = () => q('SELECT id, name, discord_username FROM members WHERE active = 1 ORDER BY name').all();
+  /** { "Mahboy": "_mahboy" } for active members who have set a Discord username. */
+  const discordNames = (members) => Object.fromEntries(members.filter((m) => m.discord_username).map((m) => [m.name, m.discord_username]));
 
   function overview(season, from, to) {
     const rows = q('SELECT member_id, date, time, status FROM availability WHERE date >= ? AND date <= ?').all(from, to);
-    return buildOverview({ season, members: activeMembers(), rows, from, to, minPlayers: team().min_players });
+    const members = activeMembers();
+    return { ...buildOverview({ season, members, rows, from, to, minPlayers: team().min_players }), discord_usernames: discordNames(members) };
   }
   function rangeFromQuery(url, season) {
     let from = url.searchParams.get('from');
@@ -216,11 +219,23 @@ export function createApp({ db, config }) {
     q('UPDATE members SET name = ? WHERE id = ?').run(name, id);
     return name;
   }
+  function setDiscord(id, input) {
+    const u = cleanDiscordUsername(input);
+    if (u && q('SELECT 1 FROM members WHERE discord_username = ? AND id != ?').get(u, id)) {
+      throw new HttpError(409, 'Discord username already used by another member');
+    }
+    q('UPDATE members SET discord_username = ? WHERE id = ?').run(u, id);
+  }
+  // Change your own name and/or Discord username.
   route('PATCH', '/api/me', (ctx) => {
     const m = requireMember(ctx);
-    if (ctx.body.name === undefined) throw bad('name is required');
-    renameMember(m.id, ctx.body.name);
-    return { member: q('SELECT id, name, role FROM members WHERE id = ?').get(m.id) };
+    const b = ctx.body;
+    if (b.name === undefined && b.discord_username === undefined) throw bad('name or discord_username is required');
+    tx(db, () => {
+      if (b.name !== undefined) renameMember(m.id, b.name);
+      if (b.discord_username !== undefined) setDiscord(m.id, b.discord_username);
+    });
+    return { member: q('SELECT id, name, role, discord_username FROM members WHERE id = ?').get(m.id) };
   });
 
   // A member's own login link (to open the app on another device).
@@ -321,7 +336,7 @@ export function createApp({ db, config }) {
     requireAdmin(ctx);
     return {
       members: q(
-        'SELECT id, name, role, active, created_at, password_hash IS NOT NULL AS has_password FROM members ORDER BY active DESC, name',
+        'SELECT id, name, role, active, created_at, discord_username, password_hash IS NOT NULL AS has_password FROM members ORDER BY active DESC, name',
       ).all(),
     };
   });
@@ -349,7 +364,10 @@ export function createApp({ db, config }) {
     const id = Number(ctx.params.id);
     const b = ctx.body;
     guardLastAdmin(id, b);
-    if (b.name !== undefined) renameMember(id, b.name);
+    tx(db, () => {
+      if (b.name !== undefined) renameMember(id, b.name);
+      if (b.discord_username !== undefined) setDiscord(id, b.discord_username);
+    });
     if (b.role !== undefined) {
       if (!['admin', 'player'].includes(b.role)) throw bad('role must be admin or player');
       q('UPDATE members SET role = ? WHERE id = ?').run(b.role, id);
@@ -365,7 +383,7 @@ export function createApp({ db, config }) {
       q('UPDATE members SET active = ? WHERE id = ?').run(b.active ? 1 : 0, id);
       if (!b.active) q('DELETE FROM sessions WHERE member_id = ?').run(id);
     }
-    return { member: q('SELECT id, name, role, active FROM members WHERE id = ?').get(id) };
+    return { member: q('SELECT id, name, role, active, discord_username FROM members WHERE id = ?').get(id) };
   });
   route('GET', '/api/admin/members/:id/link', (ctx) => {
     requireAdmin(ctx);
@@ -479,12 +497,14 @@ export function createApp({ db, config }) {
     const to = addDays(from, days - 1);
     const ov = overview(season, from, to);
     const missing = {};
+    const discord = ov.discord_usernames;
     for (const d of ov.days) for (const name of d.not_answered) (missing[name] ||= []).push(d.date);
     return {
       team: team(),
       from,
       to,
       members_missing_days: missing,
+      discord_usernames: discord,
       best_slots: ov.best_slots.slice(0, 10),
       days_without_enough_players: ov.days.filter((d) => !d.slots.some((s) => s.enough)).map((d) => d.date),
     };
