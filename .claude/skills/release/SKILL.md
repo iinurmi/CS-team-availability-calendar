@@ -11,6 +11,7 @@ Ground rules:
 - Commit and tag locally yourself (step 5). **Push only after the user says yes** in chat for this release. A yes from an earlier release doesn't count.
 - Never force-push, rewrite history, or touch the server yourself. The server steps are for the user to run.
 - The sandbox can't write to `.git`, so git commands that write (add, commit, tag, push) run outside the sandbox. The user approves them in the permission prompt. Mention this once, so the prompt isn't a surprise.
+- **Pushing to GitHub does NOT update the live site.** The server only changes when the user runs the update on it. After **every** push, tell the user plainly that the server still needs updating, and give the backup + update command (step 7). Never let the user think the change is live just because it's on GitHub. This also applies to pushes outside a full release, unless the push only changes docs, tests or other files the server doesn't use. In that case, say so.
 
 ## 1. Check there is something to release
 - Read `CHANGELOG.md`. If **Unreleased** is empty, compare against the last version's entry and the changed files. Ask the user what changed, or propose entries, before going on.

@@ -28,6 +28,14 @@ A mobile-first availability calendar for a CS2 team. Public GitHub repo, self-ho
 
 When the user wants to publish a version or update the server, use the **release** skill (`.claude/skills/release/`).
 
+**After every push to GitHub:** remind the user that the live server is not updated yet, and give the update command to run on the server (back up first):
+
+```bash
+cd /opt/calendar && docker compose exec -T app node --disable-warning=ExperimentalWarning src/cli.js backup && git pull && docker compose up -d --build
+```
+
+Skip the reminder only for pushes that change nothing the server runs (docs, tests), and say so.
+
 ## Rules that must not break
 - Players may only edit **their own** availability, and only for today and later. Admins can edit anyone.
 - API keys are **read-only** and only valid on `/api/v1/*`.
