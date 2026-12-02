@@ -177,3 +177,4 @@ input[type=password] { width: 100%; background: var(--bg); border: 1px solid var
 .notimes .dayhead .btn { margin-left: auto; }
 .notimes .names { margin-top: 0; }
 .copybuffer { position: fixed; top: -100px; left: 0; opacity: 0; }
+.namebox input { margin-bottom: 8px; }

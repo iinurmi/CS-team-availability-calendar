@@ -10,7 +10,7 @@ import {
   verifyPassword,
 } from './auth.js';
 import {
-  HttpError, bad, addDays, buildOverview, cleanName, isDate, isTime, isValidTimezone,
+  HttpError, bad, addDays, buildOverview, cleanMemberName, cleanName, isDate, isTime, isValidTimezone,
   isoWeekday, seasonRow, todayIn, validateSeason,
 } from './logic.js';
 
@@ -209,6 +209,20 @@ export function createApp({ db, config }) {
     return { member: m, team: team(), today: today() };
   });
 
+  // Change your own name (e.g. to your Discord username, so copied names can ping you).
+  function renameMember(id, input) {
+    const name = cleanMemberName(input);
+    if (q('SELECT 1 FROM members WHERE name = ? AND id != ?').get(name, id)) throw new HttpError(409, 'name already taken');
+    q('UPDATE members SET name = ? WHERE id = ?').run(name, id);
+    return name;
+  }
+  route('PATCH', '/api/me', (ctx) => {
+    const m = requireMember(ctx);
+    if (ctx.body.name === undefined) throw bad('name is required');
+    renameMember(m.id, ctx.body.name);
+    return { member: q('SELECT id, name, role FROM members WHERE id = ?').get(m.id) };
+  });
+
   // A member's own login link (to open the app on another device).
   route('GET', '/api/me/link', (ctx) => {
     const m = requireMember(ctx);
@@ -313,7 +327,7 @@ export function createApp({ db, config }) {
   });
   route('POST', '/api/admin/members', (ctx) => {
     requireAdmin(ctx);
-    const name = cleanName(ctx.body.name);
+    const name = cleanMemberName(ctx.body.name);
     const role = ctx.body.role === 'admin' ? 'admin' : 'player';
     if (q('SELECT 1 FROM members WHERE name = ?').get(name)) throw new HttpError(409, 'name already taken');
     const { lastInsertRowid } = q('INSERT INTO members (name, role) VALUES (?, ?)').run(name, role);
@@ -335,11 +349,7 @@ export function createApp({ db, config }) {
     const id = Number(ctx.params.id);
     const b = ctx.body;
     guardLastAdmin(id, b);
-    if (b.name !== undefined) {
-      const name = cleanName(b.name);
-      if (q('SELECT 1 FROM members WHERE name = ? AND id != ?').get(name, id)) throw new HttpError(409, 'name already taken');
-      q('UPDATE members SET name = ? WHERE id = ?').run(name, id);
-    }
+    if (b.name !== undefined) renameMember(id, b.name);
     if (b.role !== undefined) {
       if (!['admin', 'player'].includes(b.role)) throw bad('role must be admin or player');
       q('UPDATE members SET role = ? WHERE id = ?').run(b.role, id);

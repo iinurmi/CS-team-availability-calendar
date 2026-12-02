@@ -59,6 +59,11 @@ export function cleanName(name) {
   return n;
 }
 
+/** A member's name. A leading "@" is dropped: the app adds it when copying names for Discord. */
+export function cleanMemberName(name) {
+  return cleanName(typeof name === 'string' ? name.trim().replace(/^@+/, '') : name);
+}
+
 export function validateSeason(input, existing = {}) {
   const s = { ...existing, ...input };
   const name = cleanName(s.name ?? '');

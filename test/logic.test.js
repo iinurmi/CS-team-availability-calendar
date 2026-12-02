@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOverview, isDate, mondayOf, seasonDates, validateSeason } from '../src/logic.js';
+import { buildOverview, cleanMemberName, isDate, mondayOf, seasonDates, validateSeason } from '../src/logic.js';
 import { startTestServer } from './helpers.js';
 import { addDays } from '../src/logic.js';
 
@@ -52,4 +52,12 @@ test('admin season lifecycle: create, edit, overlap rejected', async () => {
   } finally {
     await t.close();
   }
+});
+
+test('cleanMemberName drops a leading @ and keeps the rest', () => {
+  assert.equal(cleanMemberName('@Ruutana'), 'Ruutana');
+  assert.equal(cleanMemberName('  @@Super-Seppo  '), 'Super-Seppo');
+  assert.equal(cleanMemberName('Mr@x'), 'Mr@x');
+  assert.throws(() => cleanMemberName('@'));
+  assert.throws(() => cleanMemberName(42));
 });

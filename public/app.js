@@ -109,11 +109,11 @@ async function boot() {
     return renderError(e);
   }
   $('teamName').textContent = S.team.name;
-  $('who').textContent = S.me.name + (S.me.role === 'admin' ? ' · admin' : '');
+  showWho();
   $('tabs').hidden = false;
   $('logout').hidden = false;
   $('mylinkBtn').hidden = false;
-  $('mylinkBtn').addEventListener('click', toggleMyLink);
+  $('mylinkBtn').addEventListener('click', toggleProfile);
   $('logout').addEventListener('click', async () => {
     try { await api('POST', '/api/logout'); } catch {}
     location.replace(location.pathname);
@@ -392,7 +392,7 @@ function teamView() {
     wrap.append(h('div', { class: 'card notimes' },
       h('div', { class: 'dayhead' },
         h('span', { class: 'd', text: none.length ? `No times available this week (${none.length})` : 'Everyone has at least one time this week ✓' }),
-        none.length ? h('button', { class: 'btn small', onclick: () => copyText(`${weekText} – no times available: ${none.join(', ')}`) }, 'Copy') : null),
+        none.length ? h('button', { class: 'btn small', onclick: () => copyText(`${weekText} – no times available: ${mentions(none)}`) }, 'Copy') : null),
       none.length ? h('div', { class: 'names', text: none.join(', ') }) : null));
   }
 
@@ -418,7 +418,7 @@ function teamView() {
     const details = h('div', { class: 'names' },
       open && h('div', { class: 'slotnames' },
         h('div', {}, h('b', { text: `${open.time} available (${open.count}): ` }), open.available.join(', ') || '–'),
-        open.count > 0 && h('button', { class: 'btn small', onclick: () => copyText(`${WD[day.weekday]} ${fmt(day.date)} ${open.time} – available (${open.count}): ${open.available.join(', ')}`) }, 'Copy names')),
+        open.count > 0 && h('button', { class: 'btn small', onclick: () => copyText(`${WD[day.weekday]} ${fmt(day.date)} ${open.time} – available (${open.count}): ${mentions(open.available)}`) }, 'Copy names')),
       day.not_answered.length > 0 && h('div', {}, h('b', { text: 'Not answered: ' }), day.not_answered.join(', ')),
     );
     wrap.append(h('div', { class: 'card' + (day.date < S.today ? ' past' : '') + (day.date === S.today ? ' today' : '') },
@@ -433,6 +433,9 @@ function teamView() {
   wrap.append(weekNav('bottom'));
   return wrap;
 }
+
+/** Names as Discord mentions for pasting in the team chat: "@Ruutana, @Super-Seppo". */
+const mentions = (names) => names.map((n) => `@${n}`).join(', ');
 
 /** Copy text to the clipboard; falls back to a hidden text box where the Clipboard API isn't available. */
 async function copyText(text) {
@@ -466,10 +469,39 @@ function linkBox(name, link, slot, hint) {
   box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
-// The signed-in member's own link (opens under the header).
-async function toggleMyLink() {
+function showWho() {
+  $('who').textContent = S.me.name + (S.me.role === 'admin' ? ' · admin' : '');
+}
+
+/** Form to rename someone. Calls `save(newName)`; shows the error and keeps the form open if it fails. */
+function nameForm(current, hint, save, onClose) {
+  const input = h('input', { type: 'text', value: current, maxlength: 33, required: true, 'aria-label': 'Name', autocomplete: 'off', autocapitalize: 'none', spellcheck: false });
+  return h('form', { class: 'linkbox namebox', onsubmit: async (e) => {
+    e.preventDefault();
+    try { await save(input.value); } catch (err) { toast(err.message, true); }
+  } },
+    h('div', { class: 'linkhint', text: hint }), input,
+    h('div', { class: 'row' }, h('button', { class: 'btn small primary', type: 'submit' }, 'Save name'),
+      onClose && h('button', { class: 'btn small', type: 'button', onclick: onClose }, 'Close')));
+}
+
+// The signed-in member's own name and login link (opens under the header).
+function toggleProfile() {
   const slot = $('mylink');
   if (slot.childNodes.length) return slot.replaceChildren();
+  const linkSlot = h('div');
+  const hint = 'Your name. Use your Discord username so "Copy names" can ping you (@' + S.me.name + ').'
+    + (S.me.role === 'admin' ? ' If you log in with a password, log in with the new name after changing it.' : '');
+  slot.replaceChildren(nameForm(S.me.name, hint, async (name) => {
+    const r = await api('PATCH', '/api/me', { name });
+    S.me.name = r.member.name; S.members = [];
+    showWho(); toast('Name saved ✓');
+    slot.replaceChildren(); render();
+  }, () => slot.replaceChildren()), linkSlot);
+  showMyLink(linkSlot);
+}
+
+async function showMyLink(slot) {
   try {
     const { link } = await api('GET', '/api/me/link');
     if (link) return linkBox(S.me.name, link, slot, 'Your personal login link. Use it to open the app on another device. Keep it private, it works like a password.');
@@ -526,8 +558,16 @@ async function adminView() {
         m.has_password ? confirmButton('Password off', 'Turn off password?', 'btn small', run(async () => {
           await api('PATCH', `/api/admin/members/${m.id}`, { password_off: true }); render();
         })) : null,
+        h('button', { class: 'btn small', onclick: () => {
+          if (slot.firstChild?.classList?.contains('namebox')) return slot.replaceChildren();
+          slot.replaceChildren(nameForm(m.name, `New name for ${m.name}. Use their Discord username so copied names can ping them.`, async (name) => {
+            const r = await api('PATCH', `/api/admin/members/${m.id}`, { name });
+            if (m.id === S.me.id) { S.me.name = r.member.name; showWho(); }
+            S.members = []; toast('Name saved ✓'); render();
+          }, () => slot.replaceChildren()));
+        } }, 'Rename'),
         m.active && h('button', { class: 'btn small', onclick: run(async () => {
-          if (slot.childNodes.length) return slot.replaceChildren();
+          if (slot.firstChild && !slot.firstChild.classList?.contains('namebox')) return slot.replaceChildren();
           const r = await api('GET', `/api/admin/members/${m.id}/link`);
           if (r.link) linkBox(m.name, r.link, slot);
           else slot.replaceChildren(h('div', { class: 'linkbox' }, h('div', { class: 'linkhint', text: `${m.name}'s link was created before links could be shown again. Use "New link" to make one (this logs them out everywhere).` })));

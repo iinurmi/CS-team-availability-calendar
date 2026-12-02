@@ -19,6 +19,30 @@ after(() => t.close());
 
 const future = () => addDays(t.today, 1);
 
+// ---- renaming ----
+test('members can rename themselves; admins can rename anyone', async () => {
+  const dave = t.addMember('Dave');
+  const daveCookie = await t.login(dave);
+  const patchMe = (cookie, name) => t.req('PATCH', '/api/me', { cookie, body: { name } });
+  assert.equal((await patchMe(undefined, 'X')).status, 401);
+  const r = await patchMe(daveCookie, '  @Super-Seppo ');
+  assert.equal(r.status, 200);
+  assert.equal(r.json.member.name, 'Super-Seppo'); // leading @ dropped
+  assert.equal(r.json.member.id, dave.id);
+  assert.equal((await patchMe(daveCookie, 'alice')).status, 409); // taken (case-insensitive)
+  assert.equal((await patchMe(daveCookie, 'x'.repeat(40))).status, 400);
+  assert.equal((await patchMe(daveCookie, '@')).status, 400);
+  assert.equal((await t.req('PATCH', '/api/me', { cookie: daveCookie, body: {} })).status, 400);
+  // players cannot rename others
+  assert.equal((await t.req('PATCH', `/api/admin/members/${bob.id}`, { cookie: daveCookie, body: { name: 'Hacked' } })).status, 403);
+  // admin renames another player
+  const a = await t.req('PATCH', `/api/admin/members/${dave.id}`, { cookie: adminCookie, body: { name: '@Ruutana' } });
+  assert.equal(a.status, 200);
+  assert.equal(a.json.member.name, 'Ruutana');
+  assert.equal((await t.req('GET', '/api/me', { cookie: daveCookie })).json.member.name, 'Ruutana');
+  assert.equal((await t.req('PATCH', `/api/admin/members/${dave.id}`, { cookie: adminCookie, body: { name: 'Bob' } })).status, 409);
+});
+
 // ---- authentication ----
 test('API requires login', async () => {
   for (const p of ['/api/me', '/api/seasons', '/api/overview', '/api/my']) {
