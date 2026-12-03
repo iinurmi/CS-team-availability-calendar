@@ -39,6 +39,18 @@ The full grid for the active season: the one an admin made active, otherwise the
 
 `discord_usernames` maps a member's name to their Discord username, only for members who have set one. To ping someone in Discord, write `@` + the username (e.g. `@_a_player`). Members missing from the map have no username: write their plain name.
 
+## Public availability: `GET /api/public/<token>`
+
+No API key needed: the token from the admin's **Public availability link** (`.../p/<token>`) is the access. It returns only the start times with enough players in the week shown (no names or counts). Past days are left out. A wrong or turned-off token returns `404`.
+
+```json
+{
+  "team": { "name": "Our team", "timezone": "Europe/Helsinki" },
+  "today": "2026-12-03", "week_start": "2026-11-30", "week_end": "2026-12-06",
+  "days": [ { "date": "2026-12-03", "weekday": 4, "times": ["20:00", "20:30"] }, { "date": "2026-12-04", "weekday": 5, "times": [] } ]
+}
+```
+
 ## Example AI prompt for a reminder
 
 > Call `/api/v1/reminders?days=7`. Write a short, friendly message to the team chat that tags the players in `members_missing_days` (as `@username` from `discord_usernames` where available) and lists the top three `best_slots`.

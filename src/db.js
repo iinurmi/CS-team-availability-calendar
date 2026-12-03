@@ -87,6 +87,13 @@ const MIGRATIONS = [
   ALTER TABLE members ADD COLUMN invite_expires INTEGER;
   CREATE UNIQUE INDEX members_invite_hash ON members(invite_hash) WHERE invite_hash IS NOT NULL;
   `,
+  // v8: public availability link (no names). Token stored as a hash (to check it) and encrypted (to show it to admins).
+  // public_week = Monday of the week the page shows; NULL = automatic (this week).
+  `
+  ALTER TABLE team ADD COLUMN public_hash TEXT;
+  ALTER TABLE team ADD COLUMN public_enc TEXT;
+  ALTER TABLE team ADD COLUMN public_week TEXT;
+  `,
 ];
 
 export function openDb(file) {

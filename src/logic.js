@@ -146,3 +146,19 @@ export function buildOverview({ season, members, rows, from, to, minPlayers }) {
     .sort((a, b) => b.count - a.count || a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
   return { min_players: minPlayers, slot_times: season.slot_times, days, best_slots: best };
 }
+
+/** Monday of the week the public page shows: the admin's choice, or this week if none is chosen or it has passed. */
+export function publicWeekStart(chosen, today) {
+  const thisWeek = mondayOf(today);
+  return isDate(chosen) && mondayOf(chosen) > thisWeek ? mondayOf(chosen) : thisWeek;
+}
+
+/**
+ * The public view of overview days: only the start times with enough players.
+ * No names and no counts, so it is safe to show to anyone. Past days are left out.
+ */
+export function publicDays(days, today) {
+  return days
+    .filter((d) => d.date >= today)
+    .map((d) => ({ date: d.date, weekday: d.weekday, times: d.slots.filter((s) => s.enough).map((s) => s.time) }));
+}

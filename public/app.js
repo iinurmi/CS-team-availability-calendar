@@ -610,7 +610,7 @@ async function showMyLink(slot) {
 
 // ---------- Admin ----------
 async function adminView() {
-  const [{ members, discord_login: discordLogin }, { keys }] = await Promise.all([api('GET', '/api/admin/members'), api('GET', '/api/admin/api-keys'), loadSeasons(true)]);
+  const [{ members, discord_login: discordLogin }, { keys }, pub] = await Promise.all([api('GET', '/api/admin/members'), api('GET', '/api/admin/api-keys'), api('GET', '/api/admin/public-link'), loadSeasons(true)]);
   S.members = members.filter((m) => m.active);
   const wrap = h('div');
   const refresh = async () => { await loadSeasons(true); render(); };
@@ -717,6 +717,8 @@ async function adminView() {
   wrap.append(h('details', { class: 'card' }, h('summary', { text: '＋ New season' }),
     seasonForm({ name: '', start_date: nextStart, end_date: addDays(nextStart, 7 * 16 - 1), slot_times: last?.slot_times || ['17:00', '17:30', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30', '21:00'], weekdays: last?.weekdays || [1, 2, 3, 4, 5, 6, 7] }, refresh, run)));
 
+  wrap.append(publicLinkSection(pub, run));
+
   // API keys
   const keyName = h('input', { type: 'text', placeholder: 'e.g. Discord reminder bot', maxlength: 32, required: true });
   const keyOut = h('div');
@@ -734,6 +736,53 @@ async function adminView() {
       }) }, h('div', { class: 'spacer' }, keyName), h('button', { class: 'btn primary', type: 'submit' }, 'Create')),
       keyOut));
   return wrap;
+}
+
+// Admin: the public availability link. Anyone with it sees which start times have enough players
+// in one week (no names). The admin picks the week, or leaves it on automatic (this week).
+function publicLinkSection(pub, run) {
+  const card = h('div', { class: 'card' });
+  const draw = (p) => {
+    const thisWeek = mondayOf(S.today);
+    const lastDay = S.seasons.reduce((m, x) => (x.end_date > m ? x.end_date : m), S.today);
+    const weeks = [];
+    for (let w = thisWeek; w <= lastDay && weeks.length < 60; w = addDays(w, 7)) weeks.push(w);
+    if (p.week && p.week > thisWeek && !weeks.includes(p.week)) weeks.push(p.week);
+    const weekLabel = (w) => `Week ${weekNo(w)} · ${fmt(w)}–${fmt(addDays(w, 6))}`;
+    const auto = !p.week || p.week <= thisWeek;
+    const pick = h('select', { 'aria-label': 'Week shown on the public page', onchange: run(async (e) => {
+      const v = e.target.value;
+      draw(await api('PATCH', '/api/admin/public-link', { week: v === 'auto' ? null : v }));
+      toast('Week saved ✓');
+    }) },
+      h('option', { value: 'auto', selected: auto }, `Automatic: this week (${weekLabel(thisWeek)})`),
+      weeks.filter((w) => w !== thisWeek).map((w) => h('option', { value: w, selected: !auto && w === p.week }, weekLabel(w))));
+
+    const make = async () => { draw(await api('POST', '/api/admin/public-link')); toast('Link ready ✓'); };
+    let linkPart;
+    if (!p.enabled) {
+      linkPart = h('div', { class: 'row' }, h('span', { class: 'hint spacer', text: 'Off. Nobody outside the team can see your times.' }),
+        h('button', { class: 'btn primary', onclick: run(make) }, 'Create link'));
+    } else {
+      const field = p.link ? h('input', { type: 'text', readonly: true, value: p.link, class: 'linkfield', 'aria-label': 'Public availability link', onfocus: (e) => e.target.select() }) : null;
+      linkPart = h('div', {},
+        field || h('p', { class: 'hint', text: 'The link is on, but it can’t be shown on this server. Make a new link to see it.' }),
+        h('div', { class: 'row' },
+          p.link ? h('button', { class: 'btn small primary', onclick: () => copyText(p.link) }, 'Copy') : null,
+          p.link && navigator.share ? h('button', { class: 'btn small', onclick: () => navigator.share({ title: `${S.team.name} availability`, url: p.link }).catch(() => {}) }, 'Share…') : null,
+          p.link ? h('a', { class: 'btn small', href: p.link, target: '_blank', rel: 'noopener noreferrer' }, 'Open') : null,
+          h('span', { class: 'spacer' }),
+          confirmButton('New link', 'Old link stops working. Sure?', 'btn small', run(make)),
+          confirmButton('Turn off', 'Turn off link?', 'btn small danger', run(async () => { draw(await api('DELETE', '/api/admin/public-link')); toast('Link turned off'); }))));
+    }
+    card.replaceChildren(
+      h('p', { class: 'hint', text: `Share this with other teams. It shows only the start times when ${S.team.min_players}+ players are available, for one week. No names.` }),
+      linkPart,
+      h('label', { text: 'Week shown' }), pick,
+    );
+  };
+  draw(pub);
+  return h('div', {}, h('h2', { text: 'Public availability link' }), card);
 }
 
 function seasonForm(s, refresh, run) {

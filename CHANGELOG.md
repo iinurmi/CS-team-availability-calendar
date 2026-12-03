@@ -12,6 +12,9 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+### Added
+- **Public availability link.** Admins can make a link (Admin → **Public availability link**) to share with other teams. It shows the start times in one week when enough players are available (the same rule as the Team view), without any names or player counts. Admins choose which week it shows, or leave it on **Automatic** (this week). **New link** stops the old one from working, and **Turn off** turns the link off. It's off until an admin creates it. See [decision 0011](docs/decisions/0011-public-availability-link.md). ⚠️ Deploy: adds a database migration (automatic; back up first).
+
 ## [0.6.0] – 2026-12-03
 
 ### Added

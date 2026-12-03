@@ -11,7 +11,7 @@ import {
 } from './auth.js';
 import {
   HttpError, bad, addDays, buildOverview, cleanDiscordUsername, cleanMemberName, cleanName, isDate, isTime, isValidTimezone,
-  isoWeekday, seasonRow, todayIn, validateSeason,
+  isoWeekday, publicDays, publicWeekStart, seasonRow, todayIn, validateSeason,
 } from './logic.js';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -22,6 +22,7 @@ const STATIC = {
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/icon.svg': ['icon.svg', 'image/svg+xml'],
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
+  '/public.js': ['public.js', 'text/javascript; charset=utf-8'],
 };
 
 const SECURITY_HEADERS = {
@@ -659,6 +660,65 @@ export function createApp({ db, config }) {
     requireAdmin(ctx);
     q('DELETE FROM api_keys WHERE id = ?').run(Number(ctx.params.id));
     return { ok: true };
+  });
+
+  // ---------- public availability link (no login, no names) ----------
+  // Anyone with the secret link sees which start times have enough players in one week. See decision 0011.
+  const publicLinkFor = (token) => `${baseUrl}/p/${token}`;
+  function publicTeam(token) {
+    if (!token || token.length > 100) return null;
+    return q('SELECT name, timezone, public_week FROM team WHERE id = 1 AND public_hash = ?').get(hash(token)) || null;
+  }
+  route('GET', '/p/:token', (ctx, res) => {
+    // The page itself has no data; it loads /api/public/:token, which checks the token.
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+    res.end(fs.readFileSync(path.join(PUBLIC_DIR, 'public.html')));
+  });
+  route('GET', '/api/public/:token', (ctx, res) => {
+    const t = publicTeam(ctx.params.token);
+    if (!t) throw new HttpError(404, 'this link does not work');
+    res.setHeader('X-Robots-Tag', 'noindex');
+    const now = todayIn(t.timezone);
+    const from = publicWeekStart(t.public_week, now);
+    const to = addDays(from, 6);
+    // A week can touch two seasons; seasons never overlap, so their days don't either.
+    const seasons = q('SELECT * FROM seasons WHERE start_date <= ? AND end_date >= ? ORDER BY start_date').all(to, from).map(seasonRow);
+    const days = seasons.flatMap((s) => overview(s, from, to).days);
+    return { team: { name: t.name, timezone: t.timezone }, today: now, week_start: from, week_end: to, days: publicDays(days, now) };
+  });
+  function publicLinkInfo() {
+    const r = q('SELECT public_hash, public_enc, public_week FROM team WHERE id = 1').get();
+    const token = decryptToken(r.public_enc, config.linkKey);
+    return {
+      enabled: Boolean(r.public_hash),
+      link: r.public_hash && token ? publicLinkFor(token) : null,
+      week: r.public_week, // null = automatic (this week)
+      showing_week: publicWeekStart(r.public_week, today()),
+    };
+  }
+  route('GET', '/api/admin/public-link', (ctx) => {
+    requireAdmin(ctx);
+    return publicLinkInfo();
+  });
+  // Create the link, or replace it (the old one stops working).
+  route('POST', '/api/admin/public-link', (ctx) => {
+    requireAdmin(ctx);
+    const token = newToken();
+    const enc = config.linkKey ? encryptToken(token, config.linkKey) : null;
+    q('UPDATE team SET public_hash = ?, public_enc = ? WHERE id = 1').run(hash(token), enc);
+    return { ...publicLinkInfo(), link: publicLinkFor(token) };
+  });
+  route('PATCH', '/api/admin/public-link', (ctx) => {
+    requireAdmin(ctx);
+    const { week } = ctx.body;
+    if (week !== null && !(isDate(week) && isoWeekday(week) === 1)) throw bad('week must be a Monday (YYYY-MM-DD) or null');
+    q('UPDATE team SET public_week = ? WHERE id = 1').run(week);
+    return publicLinkInfo();
+  });
+  route('DELETE', '/api/admin/public-link', (ctx) => {
+    requireAdmin(ctx);
+    q('UPDATE team SET public_hash = NULL, public_enc = NULL WHERE id = 1').run();
+    return publicLinkInfo();
   });
 
   // ---------- read-only API for bots / AI (API key or session) ----------

@@ -18,6 +18,7 @@ Short notes on **why** the project is built the way it is, so nobody (human or A
 | [0008](0008-discord-usernames.md) | Discord username per member (not the Discord user ID) | Accepted |
 | [0009](0009-discord-login.md) | Optional "Log in with Discord" | Accepted |
 | [0010](0010-discord-invites.md) | One-time Discord invites; Discord becomes the main login | Accepted |
+| [0011](0011-public-availability-link.md) | Public availability link (no login, no names) | Accepted |
 
 Template:
 

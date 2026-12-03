@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOverview, cleanDiscordUsername, cleanMemberName, isDate, mondayOf, seasonDates, validateSeason } from '../src/logic.js';
+import { buildOverview, cleanDiscordUsername, cleanMemberName, isDate, mondayOf, publicDays, publicWeekStart, seasonDates, validateSeason } from '../src/logic.js';
 import { startTestServer } from './helpers.js';
 import { addDays } from '../src/logic.js';
 
@@ -70,4 +70,25 @@ test('cleanDiscordUsername follows Discord username rules', () => {
   for (const bad of ['a', 'x'.repeat(33), 'has space', 'a..b', 'ruu-tana', 'name#1234', 42]) {
     assert.throws(() => cleanDiscordUsername(bad), String(bad));
   }
+});
+
+test('public week: admin choice, else this week; past choices fall back', () => {
+  const today = '2026-12-03'; // Thursday
+  assert.equal(publicWeekStart(null, today), '2026-11-30');
+  assert.equal(publicWeekStart('2026-12-14', today), '2026-12-14');
+  assert.equal(publicWeekStart('2026-11-23', today), '2026-11-30'); // passed
+  assert.equal(publicWeekStart('2026-11-30', today), '2026-11-30');
+  assert.equal(publicWeekStart('2026-12-16', today), '2026-12-14'); // snapped to Monday
+  assert.equal(publicWeekStart('nope', today), '2026-11-30');
+});
+
+test('public days keep only enough-player times and drop past days and names', () => {
+  const days = [
+    { date: '2026-12-02', weekday: 3, slots: [{ time: '19:00', count: 5, available: ['A'], enough: true }], answered: ['A'], not_answered: [] },
+    { date: '2026-12-03', weekday: 4, slots: [
+      { time: '19:00', count: 5, available: ['A', 'B'], enough: true },
+      { time: '19:30', count: 4, available: ['A'], enough: false },
+    ], answered: ['A'], not_answered: ['C'] },
+  ];
+  assert.deepEqual(publicDays(days, '2026-12-03'), [{ date: '2026-12-03', weekday: 4, times: ['19:00'] }]);
 });
