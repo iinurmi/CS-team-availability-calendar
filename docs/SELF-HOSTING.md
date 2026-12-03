@@ -227,6 +227,43 @@ cd /opt/calendar && docker compose exec -T app node --disable-warning=Experiment
 
 Logins and data are kept. Database changes in new versions run automatically. Check [CHANGELOG.md](../CHANGELOG.md) for steps marked **⚠️ Deploy**.
 
+## Log in with Discord (optional)
+
+Lets members log in with their Discord account instead of finding their link. It's off until you add two settings. Personal links keep working either way.
+
+**1. Create a Discord application** (free, about 10 minutes):
+1. Go to <https://discord.com/developers/applications> and log in with your Discord account.
+2. **New Application**, name it e.g. "CS Kalenteri", accept the terms, **Create**.
+3. In the left menu, open **OAuth2**.
+4. Under **Redirects**, click **Add Redirect** and enter your `BASE_URL` followed by `/auth/discord/callback`, e.g. `https://yourteam.fi/cs-kalenteri/auth/discord/callback`. It must match exactly. **Save Changes**.
+5. Copy the **Client ID**.
+6. Click **Reset Secret**, confirm, and copy the **Client Secret**. Keep it secret: don't paste it into chats, issues or GitHub. If it ever leaks, reset it here and update `.env`.
+
+**2. Add them to the server**, then restart the app:
+
+```bash
+cd /opt/calendar && nano .env
+```
+
+Add two lines at the end (no quotes, no spaces around `=`), then save with **Ctrl+O**, **Enter**, and exit with **Ctrl+X**:
+
+```
+DISCORD_CLIENT_ID=paste-the-client-id-here
+DISCORD_CLIENT_SECRET=paste-the-client-secret-here
+```
+
+```bash
+docker compose up -d && docker compose logs app --tail 5
+```
+
+The log should say `Log in with Discord: on`.
+
+**3. Invite players:** in **Admin → Members**, tap **Discord invite** next to a player (new members get one automatically) and send it privately. They open it, approve on Discord, and are logged in. From then on, **Log in with Discord** on the login screen works on any device. An invite works once and expires after 7 days. Make a new one if needed.
+
+Members who are already logged in can also connect from **Profile → Connect Discord**. Personal links (**Show link**) keep working as a backup for anyone who can't use Discord.
+
+**To turn it off:** remove the two lines from `.env` and run `docker compose up -d`. Connected accounts are remembered, in case you turn it on again.
+
 ## Restoring a backup
 
 On the server, using the newest file in `data/backups/`:
@@ -260,5 +297,8 @@ Login links keep working as long as `BASE_URL` stays the same.
 | Login form says **"too many login attempts"** | Anti-guessing limit after several failed tries | Wait 15 minutes, or on the server: `docker compose restart app` |
 | Admin password **"wrong name or password"** although you're sure | The browser or password manager filled in an **old** password, or only part of it was copied | Try in a **private window**, type the nickname yourself and paste the password fresh. Still failing? Run `set-password … --generate` again and double-click to copy |
 | Old login link doesn't work | A **New link** was made or `create-admin` was run again (both replace the link) | Admin → **Show link**, or on the server run `create-admin "YourNick"` again for a fresh admin link |
+| **Log in with Discord** says "didn't work", or Discord shows "Invalid OAuth2 redirect_uri" | The redirect in the Discord portal doesn't exactly match `BASE_URL` + `/auth/discord/callback`, or the secret in `.env` is wrong or was reset | Fix the redirect (OAuth2 → Redirects) or copy a fresh secret into `.env`, then `docker compose up -d`. `docker compose logs app --tail 20` shows the reason |
+| "That Discord account isn't connected yet" | The member hasn't connected Discord, or it was disconnected | Send them a new **Discord invite**, or they log in with the personal link and use **Profile → Connect Discord** |
+| "This invite has expired or was already used" | Invites work once, for 7 days, and a new invite replaces the old one | Admin → Members → **Discord invite** again. If they already connected, they just use **Log in with Discord** |
 | `-bash: !…: event not found` | A command with `!` was pasted into bash | Use the commands from this guide as written. They avoid `!` |
 | Something else | | `docker compose ps` and `docker compose logs app --tail 50` show what the app is doing. Open an issue on GitHub with the output, minus links and passwords |

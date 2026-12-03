@@ -16,7 +16,8 @@ Short notes on **why** the project is built the way it is, so nobody (human or A
 | [0006](0006-admin-password.md) | Optional admin password, set only from the server | Accepted |
 | [0007](0007-viewable-links.md) | Login links can be viewed again (stored encrypted) | Accepted |
 | [0008](0008-discord-usernames.md) | Discord username per member (not the Discord user ID) | Accepted |
-| [0009](0009-discord-login.md) | Optional "Log in with Discord" | Proposed |
+| [0009](0009-discord-login.md) | Optional "Log in with Discord" | Accepted |
+| [0010](0010-discord-invites.md) | One-time Discord invites; Discord becomes the main login | Accepted |
 
 Template:
 

@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
-    "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env.local --watch src/server.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
     "create-admin": "node --disable-warning=ExperimentalWarning src/cli.js create-admin",
     "set-password": "node --disable-warning=ExperimentalWarning src/cli.js set-password",

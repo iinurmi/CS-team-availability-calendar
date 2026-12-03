@@ -5,8 +5,8 @@
 | Who | How they authenticate | What they can do |
 |---|---|---|
 | Anonymous | – | Nothing except the login page and `/healthz` |
-| Player | Personal link → session cookie | Read the team calendar, edit **only their own** future availability |
-| Admin | Personal link, **or** nickname + password (optional) → session cookie | Everything: members, seasons, team settings, API keys, edit anyone |
+| Player | Personal link, **or** Discord (optional) → session cookie | Read the team calendar, edit **only their own** future availability |
+| Admin | Personal link, **or** nickname + password (optional), **or** Discord (optional) → session cookie | Everything: members, seasons, team settings, API keys, edit anyone |
 | Bot / AI | `Authorization: Bearer <api key>` | **Read-only** `/api/v1/*` only |
 
 ## Protections in place
@@ -27,6 +27,13 @@
   - Login is limited to 5 attempts per 15 min per address, plus 30 per hour in total.
   - Every failure gives the same error and takes the same time, whether the name exists or not.
   - Setting a new password logs that admin out everywhere. Demoting an admin removes their password, and any admin can turn a password off in the app.
+- **Log in with Discord** (optional, off unless `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` are set; see `docs/decisions/0009-discord-login.md`):
+  - Standard OAuth2 code flow with a single-use, 10-minute `state` bound to a browser cookie, plus PKCE (S256). This stops forged or replayed logins.
+  - Asks Discord only for `identify` (ID and username), never email. Discord's access token is used once and thrown away. Only the numeric Discord ID is stored.
+  - Discord accounts can only be **connected** by a logged-in member to their own account, or through a **one-time invite** an admin made for that member. An unknown Discord account never gets in and never creates a member. One Discord account can be connected to only one member.
+  - Invites (`/i/<256-bit token>`, see `docs/decisions/0010-discord-invites.md`) are stored only as a hash, work once, expire after 7 days, and are replaced by a newer invite. They are used up only when connecting succeeds, so link previews don't burn them. They are checked again on return from Discord. An invite works like a password until it's used, so send it privately.
+  - Members can disconnect their own Discord, and admins anyone's. Deactivated members can't log in this way either.
+  - The client secret lives only in `.env` on the server. Codes, tokens and the secret are never logged.
 - Strict Content-Security-Policy (no inline scripts), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer` (so login links don't leak), HSTS over HTTPS.
 - All SQL uses prepared statements. All user text goes into the page with `textContent` (no HTML injection).
 - Input validation on dates, times, names and body size (64 KB max).
@@ -35,7 +42,7 @@
 - The Docker container runs as a non-root user with a read-only filesystem and no Linux capabilities.
 - Zero npm dependencies, so there is no supply chain to compromise.
 
-These are covered by automated tests in `test/` (`npm test`), mainly `security.test.js` and `password.test.js`. The tests also run on GitHub Actions on every push.
+These are covered by automated tests in `test/` (`npm test`), mainly `security.test.js`, `password.test.js` and `discord.test.js`. The tests also run on GitHub Actions on every push.
 
 ## Operating it safely
 

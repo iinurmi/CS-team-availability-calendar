@@ -13,6 +13,8 @@ server.requestTimeout = 30000;
 
 server.listen(config.port, config.host, () => {
   console.log(`CS team calendar running at ${config.baseUrl} (listening on ${config.host}:${config.port})`);
+  const discordOn = Boolean(config.discordClientId && config.discordClientSecret);
+  console.log(`Log in with Discord: ${discordOn ? 'on' : 'off (set DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET to turn it on)'}`);
   const { n } = db.prepare("SELECT COUNT(*) n FROM members WHERE role = 'admin'").get();
   if (!n) console.log('No admin yet. Create one with:  npm run create-admin -- "YourName"');
 });

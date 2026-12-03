@@ -1,6 +1,6 @@
-# 0009. Optional "Log in with Discord" (draft plan)
+# 0009. Optional "Log in with Discord"
 
-Date: 2026-12-03 · Status: Proposed (extends 0002, builds on 0008)
+Date: 2026-12-03 · Status: Accepted (extends 0002, builds on 0008)
 
 ## Context
 Players log in with personal links (0002). Links are strong and one tap, but they get lost, and moving to a new phone means finding the link again. We considered player passwords and rejected them. People reuse passwords, forgotten passwords need email resets (more personal data and an email service), and every player account would need guessing protection.
@@ -28,7 +28,7 @@ Technical outline (zero dependencies, built-in `fetch`):
 - Routes:
   - `GET /auth/discord/start?mode=login|connect` saves a random `state`, the PKCE verifier, the mode and (for connect) the member ID on the server for 10 minutes. It sets a short HttpOnly, SameSite=Lax cookie with the state and redirects to Discord.
   - `GET /auth/discord/callback` checks that the cookie matches `state`, which is single-use. It exchanges the code with the secret and verifier, then reads `GET /users/@me`. After that it either logs the member in or connects the Discord account to the logged-in member, which must be the same member who started.
-  - `DELETE /api/me/discord` disconnects your own account. The admin equivalent goes through `PATCH /api/admin/members/:id`.
+  - `DELETE /api/me/discord` disconnects your own account. Admins use `DELETE /api/admin/members/:id/discord`. `GET /api/auth/options` (public) tells the login screen whether the feature is on.
 - Return address: `${BASE_URL}/auth/discord/callback`, which works under the sub-path (0005). It must be registered in the Discord developer portal exactly.
 - Database: **migration v6** adds `members.discord_id TEXT UNIQUE` (NULL means not connected).
 - Callbacks use the existing login rate limit. Codes, tokens and the secret are never logged.
@@ -65,6 +65,6 @@ Technical outline (zero dependencies, built-in `fetch`):
    - add the redirect `https://<domain>/cs-kalenteri/auth/discord/callback`
    - put both values in the server's `.env` and restart
 
-## Open questions
-- Should admins be allowed to use Discord login, or only players? (Proposed: allowed, with a 2FA recommendation.)
-- After Discord is connected, should the personal link keep working? (Proposed: yes, as a fallback. The admin can still make a new link to stop the old one working.)
+## Answered questions (maintainer, 2026-12-03)
+- **Admins may use Discord login too.** Profile recommends turning on two-step login in Discord.
+- **Personal links keep working after Discord is connected**, as a fallback. An admin can still make a new link to stop the old one working.

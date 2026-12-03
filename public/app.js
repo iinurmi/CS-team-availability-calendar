@@ -103,7 +103,7 @@ const canEdit = (d) => S.me.role === 'admin' || d >= S.today;
 async function boot() {
   try {
     const me = await api('GET', '/api/me');
-    Object.assign(S, { me: me.member, team: me.team, today: me.today });
+    Object.assign(S, { me: me.member, team: me.team, today: me.today, discord: me.discord || { enabled: false, connected: false } });
   } catch (e) {
     if (e.status === 401) return renderLogin();
     return renderError(e);
@@ -120,9 +120,20 @@ async function boot() {
   });
   $('adminTab').hidden = S.me.role !== 'admin';
   for (const b of $('tabs').querySelectorAll('button')) b.addEventListener('click', () => setTab(b.dataset.tab));
+  // Result of "Connect Discord" (the server sends us back with ?discord=...)
+  const discordMsg = {
+    connected: ['Discord connected ✓ Next time you can log in with Discord.', false],
+    taken: ['That Discord account is already connected to another member.', true],
+    cancelled: ['Connecting Discord was cancelled.', true],
+    failed: ['Connecting Discord didn’t work. Try again.', true],
+  }[new URLSearchParams(location.search).get('discord')];
+  // e.g. an already logged-in member opened an old invite: say so instead of silently ignoring it
+  const loginMsg = LOGIN_TITLES[new URLSearchParams(location.search).get('login')];
   history.replaceState(null, '', location.pathname);
   await loadSeasons();
   setTab(location.hash === '#team' ? 'team' : 'my');
+  if (discordMsg) toast(...discordMsg);
+  else if (loginMsg) toast(loginMsg, true);
 }
 
 async function loadSeasons(keepWeek = false) {
@@ -176,15 +187,41 @@ async function loadWeekData() {
   S.overview = ov;
 }
 
+// Messages for ?login=... (the server sends the browser back with these after a link, invite or Discord step).
+const LOGIN_TITLES = {
+  invalid: 'That link is not valid anymore',
+  'discord-unknown': 'That Discord account isn’t connected yet',
+  'discord-failed': 'Discord login didn’t work',
+  'discord-cancelled': 'Discord login was cancelled',
+  'discord-taken': 'That Discord account is already used by another member',
+  'invite-invalid': 'This invite has expired or was already used',
+  'invite-cancelled': 'Discord was cancelled',
+};
+
 function renderLogin() {
-  const invalid = new URLSearchParams(location.search).get('login') === 'invalid';
+  const login = new URLSearchParams(location.search).get('login');
+  const titles = LOGIN_TITLES;
+  const notes = {
+    'discord-taken': 'Each Discord account can be connected to one member only. Use your own Discord account, or ask your admin.',
+    'invite-invalid': 'Ask your admin for a new invite. If you already connected Discord, just tap Log in with Discord.',
+    'invite-cancelled': 'Open the invite link again to connect your Discord. It still works.',
+    'discord-unknown': 'Log in once with your personal link, then tap Profile → Connect Discord. After that, Discord login works on any device.',
+    'discord-failed': 'Try again, or use your personal link.',
+  };
+  const discordSlot = h('div', { class: 'discordlogin' });
   $('main').replaceChildren(
     h('div', { class: 'empty' },
-      h('h1', { text: invalid ? 'That link is not valid anymore' : 'Open your personal link' }),
+      h('h1', { text: titles[login] || 'Open your personal link' }),
+      notes[login] ? h('p', { text: notes[login] }) : null,
       h('p', { text: 'Each player has a personal login link. Ask your team admin for yours, open it on your phone, then "Add to Home Screen".' }),
+      discordSlot,
       adminLoginForm(),
     ),
   );
+  // The Discord button only shows when the server has Discord login turned on.
+  api('GET', '/api/auth/options').then((o) => {
+    if (o.discord) discordSlot.append(h('a', { class: 'btn primary', href: 'auth/discord/start?mode=login' }, 'Log in with Discord'));
+  }).catch(() => {});
 }
 
 // Admin password login (only works for admins who have set a password on the server).
@@ -468,19 +505,27 @@ async function copyText(text) {
 }
 
 // Shows a login link with Copy / Share / Hide inside `slot`.
-function linkBox(name, link, slot, hint) {
+function linkBox(name, link, slot, hint, shareText) {
   const field = h('input', { type: 'text', readonly: true, value: link, class: 'linkfield', 'aria-label': `Login link for ${name}`, onfocus: (e) => e.target.select() });
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); toast('Copied ✓'); }
     catch { field.focus(); field.select(); toast('Selected, now copy it (⌘C / long-press)'); }
   };
-  const share = navigator.share ? h('button', { class: 'btn small', onclick: () => navigator.share({ title: 'Team calendar login', text: `Your personal team calendar link (${name}). Keep it private.`, url: link }).catch(() => {}) }, 'Share…') : null;
+  const share = navigator.share ? h('button', { class: 'btn small', onclick: () => navigator.share({ title: 'Team calendar login', text: shareText || `Your personal team calendar link (${name}). Keep it private.`, url: link }).catch(() => {}) }, 'Share…') : null;
   const box = h('div', { class: 'linkbox' },
     h('div', { class: 'linkhint', text: hint || `Login link for ${name}. Send it privately, it works like a password.` }), field,
     h('div', { class: 'row' }, h('button', { class: 'btn small primary', onclick: copy }, 'Copy'), share,
       h('button', { class: 'btn small', onclick: () => slot.replaceChildren() }, 'Hide')));
   slot.replaceChildren(box);
   box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+// A one-time Discord invite link inside `slot`.
+const dayMonth = (iso) => { const d = new Date(iso); return `${d.getDate()}.${d.getMonth() + 1}.`; };
+function inviteBox(name, invite, expires, slot) {
+  linkBox(name, invite, slot,
+    `Discord invite for ${name}. Send it privately. It works once and expires on ${dayMonth(expires)} They open it, approve on Discord, and are logged in. Their personal link (Show link) stays as a backup.`,
+    `Join the team calendar (${name}): open this and log in with Discord. Works once, keep it private.`);
 }
 
 function showWho() {
@@ -518,8 +563,32 @@ function toggleProfile() {
     Object.assign(S.me, r.member); S.members = [];
     showWho(); toast('Saved ✓');
     slot.replaceChildren(); render();
-  }, () => slot.replaceChildren()), linkSlot);
+  }, () => slot.replaceChildren()), discordBox(), linkSlot);
   showMyLink(linkSlot);
+}
+
+// "Connect Discord" / "Disconnect" in Profile (only when the server has Discord login turned on).
+function discordBox() {
+  if (!S.discord?.enabled) return null;
+  const box = h('div', { class: 'linkbox discordbox' });
+  const tip = S.me.role === 'admin' ? ' As an admin, turn on two-step login in Discord (User Settings → My Account).' : '';
+  if (S.discord.connected) {
+    box.append(
+      h('div', { class: 'linkhint', text: `Discord login is on ✓ You can log in with Discord on any device. Your personal link still works too.${tip}` }),
+      h('div', { class: 'row' }, confirmButton('Disconnect Discord', 'Disconnect?', 'btn small', async () => {
+        try {
+          await api('DELETE', '/api/me/discord');
+          S.discord.connected = false;
+          box.replaceWith(discordBox() || '');
+          toast('Discord disconnected');
+        } catch (e) { toast(e.message, true); }
+      })));
+  } else {
+    box.append(
+      h('div', { class: 'linkhint', text: `Connect your Discord account to log in with Discord on any device, without your link.${tip}` }),
+      h('div', { class: 'row' }, h('a', { class: 'btn small primary', href: 'auth/discord/start?mode=connect' }, 'Connect Discord')));
+  }
+  return box;
 }
 
 async function showMyLink(slot) {
@@ -543,7 +612,7 @@ async function showMyLink(slot) {
 
 // ---------- Admin ----------
 async function adminView() {
-  const [{ members }, { keys }] = await Promise.all([api('GET', '/api/admin/members'), api('GET', '/api/admin/api-keys'), loadSeasons(true)]);
+  const [{ members, discord_login: discordLogin }, { keys }] = await Promise.all([api('GET', '/api/admin/members'), api('GET', '/api/admin/api-keys'), loadSeasons(true)]);
   S.members = members.filter((m) => m.active);
   const wrap = h('div');
   const refresh = async () => { await loadSeasons(true); render(); };
@@ -573,11 +642,23 @@ async function adminView() {
   const memberCard = h('div', { class: 'card' },
     members.map((m) => {
       const slot = h('div', { class: 'linkslot' });
-      if (pending && pending.id === m.id) afterRender.push(() => linkBox(m.name, pending.link, slot));
+      if (pending && pending.id === m.id) {
+        afterRender.push(() => (pending.invite ? inviteBox(m.name, pending.invite, pending.invite_expires, slot) : linkBox(m.name, pending.link, slot)));
+      }
+      const inviteOpen = m.invite_expires && !m.discord_connected;
       return h('div', { class: 'member' + (m.active ? '' : ' inactive') },
         h('span', { class: 'nm' }, m.name + (m.role === 'admin' ? ' ★' : '') + (m.has_password ? ' 🔑' : ''),
-          h('span', { class: 'discord' + (m.discord_username ? '' : ' missing'), text: m.discord_username ? `@${m.discord_username}` : 'no Discord username' })),
-        m.has_password ? confirmButton('Password off', 'Turn off password?', 'btn small', run(async () => {
+          h('span', { class: 'discord' + (m.discord_username ? '' : ' missing'), text: m.discord_username ? `@${m.discord_username}` : 'no Discord username' }),
+          m.discord_connected ? h('span', { class: 'dlogin', text: 'Discord login connected' }) : null,
+          inviteOpen ? h('span', { class: 'dlogin', text: `Discord invite open until ${dayMonth(m.invite_expires)}` }) : null),
+        discordLogin && m.active ? confirmButton(m.discord_connected ? 'New invite' : 'Discord invite', 'Make invite?', 'btn small', run(async () => {
+          const r = await api('POST', `/api/admin/members/${m.id}/invite`);
+          inviteBox(m.name, r.invite, r.invite_expires, slot);
+        })) : null,
+        m.discord_connected ? confirmButton('Disconnect Discord', 'Disconnect?', 'btn small', run(async () => {
+          await api('DELETE', `/api/admin/members/${m.id}/discord`); render();
+        })) : null,
+        m.has_password ?confirmButton('Password off', 'Turn off password?', 'btn small', run(async () => {
           await api('PATCH', `/api/admin/members/${m.id}`, { password_off: true }); render();
         })) : null,
         h('button', { class: 'btn small', onclick: () => {
@@ -608,7 +689,7 @@ async function adminView() {
     h('form', { class: 'row', onsubmit: run(async () => {
       const r = await api('POST', '/api/admin/members', { name: newName.value, role: newRole.value });
       S.members = [];
-      S.pendingLink = { id: r.member.id, link: r.link };
+      S.pendingLink = { id: r.member.id, link: r.link, invite: r.invite, invite_expires: r.invite_expires };
       await render();
     }) }, h('div', { class: 'spacer' }, newName), newRole, h('button', { class: 'btn primary', type: 'submit' }, 'Add')),
   );

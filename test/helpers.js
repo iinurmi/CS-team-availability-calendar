@@ -22,6 +22,7 @@ export async function startTestServer(opts = {}) {
     apiKeyRateMax: opts.apiKeyRateMax ?? 1000,
     passwordRateMax: opts.passwordRateMax ?? 1000,
     passwordGlobalMax: opts.passwordGlobalMax ?? 1000,
+    ...opts.config,
   } }));
 
   const today = todayIn('Europe/Helsinki');

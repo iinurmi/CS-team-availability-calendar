@@ -76,6 +76,17 @@ const MIGRATIONS = [
   ALTER TABLE members ADD COLUMN discord_username TEXT;
   CREATE UNIQUE INDEX members_discord_username ON members(discord_username) WHERE discord_username IS NOT NULL;
   `,
+  // v6: Discord account connected for "Log in with Discord" (numeric Discord user ID). NULL = not connected.
+  `
+  ALTER TABLE members ADD COLUMN discord_id TEXT;
+  CREATE UNIQUE INDEX members_discord_id ON members(discord_id) WHERE discord_id IS NOT NULL;
+  `,
+  // v7: one-time Discord invite link (SHA-256 hash of the token + expiry in ms). NULL = no open invite.
+  `
+  ALTER TABLE members ADD COLUMN invite_hash TEXT;
+  ALTER TABLE members ADD COLUMN invite_expires INTEGER;
+  CREATE UNIQUE INDEX members_invite_hash ON members(invite_hash) WHERE invite_hash IS NOT NULL;
+  `,
 ];
 
 export function openDb(file) {

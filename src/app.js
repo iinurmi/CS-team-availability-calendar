@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { tx } from './db.js';
 import { decryptToken, encryptToken } from './linkcrypto.js';
 import {
-  DUMMY_HASH, SESSION_COOKIE, SESSION_DAYS, hash, newToken, normalizePassword, parseCookies, rateLimiter, sessionCookie,
-  verifyPassword,
+  DUMMY_HASH, SESSION_COOKIE, SESSION_DAYS, hash, newToken, normalizePassword, parseCookies, pkceChallenge, rateLimiter,
+  sessionCookie, verifyPassword,
 } from './auth.js';
 import {
   HttpError, bad, addDays, buildOverview, cleanDiscordUsername, cleanMemberName, cleanName, isDate, isTime, isValidTimezone,
@@ -200,6 +200,162 @@ export function createApp({ db, config }) {
     return { ok: true };
   });
 
+  // ---------- Log in with Discord (optional, see docs/decisions/0009-discord-login.md) ----------
+  // OAuth2 authorization code flow with state + PKCE. Discord accounts are only ever *connected* to
+  // existing members (from Profile); logging in with an unknown Discord account never creates one.
+  const discordOn = Boolean(config.discordClientId && config.discordClientSecret);
+  const discordApi = (config.discordApiBase || 'https://discord.com/api').replace(/\/$/, '');
+  const discordAuthorize = config.discordAuthorizeUrl || 'https://discord.com/oauth2/authorize';
+  const discordRedirect = `${baseUrl}/auth/discord/callback`;
+  const OAUTH_COOKIE = 'cs_discord_state';
+  const OAUTH_MS = 10 * 60 * 1000;
+  const oauthStates = new Map(); // state -> { verifier, mode, memberId, expires }; single use, in memory
+  const oauthCookie = (value, maxAgeSec) =>
+    [`${OAUTH_COOKIE}=${value}`, `Path=${cookiePath}`, 'HttpOnly', 'SameSite=Lax', secureCookies ? 'Secure' : '', `Max-Age=${maxAgeSec}`]
+      .filter(Boolean).join('; ');
+  function redirect(res, location, cookies) {
+    res.writeHead(302, { Location: location, 'Set-Cookie': cookies, 'Cache-Control': 'no-store' });
+    res.end();
+  }
+  const requireDiscord = () => {
+    if (!discordOn) throw new HttpError(404, 'not found');
+  };
+
+  /** Exchange the code for a token, read the Discord user, and forget the token. Never logs codes or tokens. */
+  async function discordUser(code, verifier) {
+    const basic = Buffer.from(`${config.discordClientId}:${config.discordClientSecret}`).toString('base64');
+    const tokenRes = await fetch(`${discordApi}/oauth2/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: `Basic ${basic}` },
+      body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: discordRedirect, code_verifier: verifier }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!tokenRes.ok) throw new Error(`Discord token request failed (HTTP ${tokenRes.status})`);
+    const accessToken = (await tokenRes.json())?.access_token;
+    if (typeof accessToken !== 'string') throw new Error('Discord gave no access token');
+    const userRes = await fetch(`${discordApi}/users/@me`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!userRes.ok) throw new Error(`Discord user request failed (HTTP ${userRes.status})`);
+    const u = await userRes.json();
+    if (typeof u?.id !== 'string' || !/^\d{5,25}$/.test(u.id)) throw new Error('unexpected Discord user data');
+    return { id: u.id, username: typeof u.username === 'string' ? u.username : '' };
+  }
+  /** Keep the stored Discord username (used for @mentions) in sync, if it is valid and not taken. */
+  function syncDiscordUsername(memberId, username) {
+    try {
+      const u = cleanDiscordUsername(username);
+      if (u && !q('SELECT 1 FROM members WHERE discord_username = ? AND id != ?').get(u, memberId)) {
+        q('UPDATE members SET discord_username = ? WHERE id = ?').run(u, memberId);
+      }
+    } catch {
+      // old-style or unusual username: keep the one the member typed
+    }
+  }
+
+  // Public: lets the login screen know whether to show the Discord button.
+  route('GET', '/api/auth/options', () => ({ discord: discordOn }));
+
+  // Step 1: send the browser to Discord. mode=login (from the login screen) or mode=connect (from Profile).
+  route('GET', '/auth/discord/start', (ctx, res) => {
+    requireDiscord();
+    if (!loginLimiter(clientIp(ctx.req))) throw new HttpError(429, 'too many login attempts, try again later');
+    const mode = ctx.url.searchParams.get('mode') === 'connect' ? 'connect' : 'login';
+    if (mode === 'connect') requireMember(ctx);
+    goToDiscord(res, { mode, memberId: ctx.member?.id ?? null });
+  });
+
+  // One-time invite link from an admin: opens Discord straight away, and on return connects that
+  // Discord account to the invited member and logs them in. The invite is used up only on success,
+  // so link previews (WhatsApp, Discord) or a cancelled attempt don't burn it.
+  const INVITE_DAYS = 7;
+  route('GET', '/i/:token', (ctx, res) => {
+    if (!loginLimiter(clientIp(ctx.req))) throw new HttpError(429, 'too many login attempts, try again later');
+    const inviteHash = hash(ctx.params.token);
+    const m = discordOn && q('SELECT id FROM members WHERE invite_hash = ? AND invite_expires > ? AND active = 1').get(inviteHash, Date.now());
+    if (!m) return redirect(res, `${home}?login=invite-invalid`, []);
+    goToDiscord(res, { mode: 'invite', memberId: m.id, inviteHash });
+  });
+
+  function goToDiscord(res, { mode, memberId, inviteHash = null }) {
+    const now = Date.now();
+    for (const [k, v] of oauthStates) if (v.expires < now) oauthStates.delete(k);
+    if (oauthStates.size >= 1000) throw new HttpError(429, 'too many login attempts, try again later');
+    const state = newToken();
+    const verifier = newToken();
+    oauthStates.set(state, { verifier, mode, memberId, inviteHash, expires: now + OAUTH_MS });
+    const url = new URL(discordAuthorize);
+    url.search = new URLSearchParams({
+      response_type: 'code',
+      client_id: config.discordClientId,
+      scope: 'identify',
+      redirect_uri: discordRedirect,
+      state,
+      code_challenge: pkceChallenge(verifier),
+      code_challenge_method: 'S256',
+      prompt: 'none', // skip Discord's "Authorize" screen if the player already approved the app once
+    }).toString();
+    redirect(res, url.href, oauthCookie(state, OAUTH_MS / 1000));
+  }
+
+  // Step 2: Discord sends the browser back here with ?code=...&state=...
+  route('GET', '/auth/discord/callback', async (ctx, res) => {
+    requireDiscord();
+    if (!loginLimiter(clientIp(ctx.req))) throw new HttpError(429, 'too many login attempts, try again later');
+    const p = ctx.url.searchParams;
+    const state = p.get('state') || '';
+    const saved = state.length > 0 && state.length < 100 ? oauthStates.get(state) : undefined;
+    if (saved) oauthStates.delete(state); // single use
+    const clear = oauthCookie('', 0);
+    const back = (query) => redirect(res, `${home}?${query}`, clear);
+    // The state must exist, be fresh, AND match this browser's cookie. This stops anyone from
+    // tricking a browser into finishing a login (or a connect) that someone else started.
+    const cookieState = parseCookies(ctx.req.headers.cookie)[OAUTH_COOKIE] || '';
+    if (!saved || saved.expires < Date.now() || cookieState !== state) return back('login=discord-failed');
+    const fail = (why) => back(saved.mode === 'connect' ? `discord=${why}` : saved.mode === 'invite' && why === 'cancelled' ? 'login=invite-cancelled' : `login=discord-${why}`);
+    if (p.get('error') || !p.get('code')) return fail('cancelled');
+
+    let user;
+    try {
+      user = await discordUser(p.get('code'), saved.verifier);
+    } catch (e) {
+      console.error('Log in with Discord:', e.message);
+      return fail('failed');
+    }
+
+    if (saved.mode === 'login') {
+      const m = q('SELECT id FROM members WHERE discord_id = ? AND active = 1').get(user.id);
+      if (!m) return back('login=discord-unknown');
+      syncDiscordUsername(m.id, user.username);
+      return redirect(res, home, [clear, startSession(m.id)]);
+    }
+    if (saved.mode === 'invite') {
+      // The invite must still be the same, unexpired and the member still active (an admin may have
+      // made a new invite, or deactivated them, while they were on Discord).
+      const m = q('SELECT id FROM members WHERE id = ? AND invite_hash = ? AND invite_expires > ? AND active = 1')
+        .get(saved.memberId, saved.inviteHash, Date.now());
+      if (!m) return back('login=invite-invalid');
+      if (q('SELECT 1 FROM members WHERE discord_id = ? AND id != ?').get(user.id, m.id)) return back('login=discord-taken');
+      q('UPDATE members SET discord_id = ?, invite_hash = NULL, invite_expires = NULL WHERE id = ?').run(user.id, m.id);
+      syncDiscordUsername(m.id, user.username);
+      return redirect(res, `${home}?discord=connected`, [clear, startSession(m.id)]);
+    }
+    // connect: must still be the same logged-in member who started it
+    if (!ctx.member || ctx.member.id !== saved.memberId) return back('discord=failed');
+    if (q('SELECT 1 FROM members WHERE discord_id = ? AND id != ?').get(user.id, ctx.member.id)) return back('discord=taken');
+    q('UPDATE members SET discord_id = ? WHERE id = ?').run(user.id, ctx.member.id);
+    syncDiscordUsername(ctx.member.id, user.username);
+    return back('discord=connected');
+  });
+
+  // Disconnect your own Discord account (your link keeps working).
+  route('DELETE', '/api/me/discord', (ctx) => {
+    const m = requireMember(ctx);
+    q('UPDATE members SET discord_id = NULL WHERE id = ?').run(m.id);
+    return { ok: true };
+  });
+
   route('POST', '/api/logout', (ctx, res) => {
     const sid = parseCookies(ctx.req.headers.cookie)[SESSION_COOKIE];
     if (sid) q('DELETE FROM sessions WHERE id_hash = ?').run(hash(sid));
@@ -209,7 +365,8 @@ export function createApp({ db, config }) {
 
   route('GET', '/api/me', (ctx) => {
     const m = requireMember(ctx);
-    return { member: m, team: team(), today: today() };
+    const connected = Boolean(q('SELECT discord_id FROM members WHERE id = ?').get(m.id)?.discord_id);
+    return { member: m, team: team(), today: today(), discord: { enabled: discordOn, connected } };
   });
 
   // Change your own name (e.g. to your Discord username, so copied names can ping you).
@@ -336,8 +493,12 @@ export function createApp({ db, config }) {
     requireAdmin(ctx);
     return {
       members: q(
-        'SELECT id, name, role, active, created_at, discord_username, password_hash IS NOT NULL AS has_password FROM members ORDER BY active DESC, name',
-      ).all(),
+        `SELECT id, name, role, active, created_at, discord_username, password_hash IS NOT NULL AS has_password,
+           discord_id IS NOT NULL AS discord_connected,
+           CASE WHEN invite_expires > ? THEN invite_expires END AS invite_expires_ms
+         FROM members ORDER BY active DESC, name`,
+      ).all(Date.now()).map(({ invite_expires_ms: ms, ...m }) => ({ ...m, invite_expires: ms ? new Date(ms).toISOString() : null })),
+      discord_login: discordOn,
     };
   });
   route('POST', '/api/admin/members', (ctx) => {
@@ -347,7 +508,8 @@ export function createApp({ db, config }) {
     if (q('SELECT 1 FROM members WHERE name = ?').get(name)) throw new HttpError(409, 'name already taken');
     const { lastInsertRowid } = q('INSERT INTO members (name, role) VALUES (?, ?)').run(name, role);
     const id = Number(lastInsertRowid);
-    return { member: { id, name, role, active: 1 }, link: createLink(id) };
+    // With Discord login on, a new member also gets a one-time Discord invite (the link stays as a backup).
+    return { member: { id, name, role, active: 1 }, link: createLink(id), ...(discordOn ? createInvite(id) : {}) };
   });
   function guardLastAdmin(id, change) {
     const m = q('SELECT role, active FROM members WHERE id = ?').get(id);
@@ -398,6 +560,30 @@ export function createApp({ db, config }) {
     // New link invalidates the old link AND logs the member out everywhere.
     q('DELETE FROM sessions WHERE member_id = ?').run(id);
     return { link: createLink(id) };
+  });
+  // Make a one-time Discord invite link for a member (replaces any earlier invite). Shown once.
+  function createInvite(id) {
+    const token = newToken();
+    const expires = Date.now() + INVITE_DAYS * 86400 * 1000;
+    q('UPDATE members SET invite_hash = ?, invite_expires = ? WHERE id = ?').run(hash(token), expires, id);
+    return { invite: `${baseUrl}/i/${token}`, invite_expires: new Date(expires).toISOString() };
+  }
+  route('POST', '/api/admin/members/:id/invite', (ctx) => {
+    requireAdmin(ctx);
+    const id = Number(ctx.params.id);
+    const m = q('SELECT active FROM members WHERE id = ?').get(id);
+    if (!m) throw new HttpError(404, 'member not found');
+    if (!discordOn) throw new HttpError(409, 'Log in with Discord is off on this server');
+    if (!m.active) throw new HttpError(409, 'activate the member first');
+    return createInvite(id);
+  });
+  // Disconnect someone's Discord login (e.g. their Discord account was taken over). Their link keeps working.
+  route('DELETE', '/api/admin/members/:id/discord', (ctx) => {
+    requireAdmin(ctx);
+    const id = Number(ctx.params.id);
+    if (!q('SELECT 1 FROM members WHERE id = ?').get(id)) throw new HttpError(404, 'member not found');
+    q('UPDATE members SET discord_id = NULL WHERE id = ?').run(id);
+    return { ok: true };
   });
   route('DELETE', '/api/admin/members/:id', (ctx) => {
     requireAdmin(ctx);

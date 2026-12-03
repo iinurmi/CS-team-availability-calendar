@@ -9,6 +9,8 @@ export const SESSION_DAYS = 365; // one year, so players stay logged in across s
 
 export const newToken = () => crypto.randomBytes(32).toString('base64url');
 export const hash = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+/** PKCE (RFC 7636) S256 challenge for an OAuth verifier, used by "Log in with Discord". */
+export const pkceChallenge = (verifier) => crypto.createHash('sha256').update(verifier).digest('base64url');
 
 export function parseCookies(header = '') {
   const out = {};

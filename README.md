@@ -63,6 +63,10 @@ npm run set-password -- "YourNick" --off          # turn it off
 
 In Docker: `docker compose exec app node src/cli.js set-password "YourNick" --generate`.
 
+**Log in with Discord (optional):** when the server has `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET` set (see [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md#log-in-with-discord-optional)), admins can send a one-time **Discord invite** (Admin → Members). The player opens it, approves on Discord, and from then on uses **Log in with Discord** on any device. Members already logged in can also use **Profile → Connect Discord**. Discord accounts are only connected to existing members; an unknown Discord account can't get in. Personal links keep working. Admins can disconnect anyone's Discord in Admin → Members.
+
+To try it on your laptop, put the two values in a file called `.env.local` in the project folder (never committed); `npm run dev` reads it.
+
 ## Seasons
 
 Admin → Seasons → **New season**. Pick start and end dates (max 200 days), game days and start times. Seasons can't overlap. You can edit dates and times at any point. Answers for times you remove stay hidden in the database.
