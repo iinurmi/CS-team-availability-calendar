@@ -12,6 +12,11 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+## [0.4.0] – 2026-12-03
+
+### Changed
+- **"Pick one" is now "From–to"** (My times). Tap **From–to**, then the first and the last time you can start, e.g. 19:00 and 20:00. Everything in between turns green and the rest of the day becomes "can't play". Tap the same time twice for just one time. The day then shows "19:00–20:00" (or "Only 19:00"). Picking separate single times one by one is no longer possible.
+
 ## [0.3.0] – 2026-12-02
 
 ### Added

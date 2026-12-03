@@ -9,7 +9,7 @@ const S = {
   me: null, team: null, today: null,
   seasons: [], seasonId: null, weekStart: null,
   tab: 'my', editMemberId: null, members: [],
-  myDays: {}, overview: null, pick: new Set(), openCell: null,
+  myDays: {}, overview: null, pick: new Map(), openCell: null,
 };
 
 // ---------- tiny helpers ----------
@@ -268,7 +268,9 @@ function dayState(date) {
   if (!yes.length) return { kind: 'no', yes };
   const first = s.slot_times.indexOf(yes[0]);
   const contiguousToEnd = s.slot_times.slice(first).every((t) => d[t] === 'yes');
-  return { kind: contiguousToEnd ? 'from' : 'custom', yes };
+  if (contiguousToEnd) return { kind: 'from', yes };
+  const contiguous = s.slot_times.slice(first, first + yes.length).every((t) => d[t] === 'yes');
+  return { kind: contiguous ? 'range' : 'custom', yes };
 }
 
 async function saveDays(days) {
@@ -309,7 +311,7 @@ function myView() {
   }
 
   wrap.append(weekNav());
-  wrap.append(h('p', { class: 'hint', text: 'Tap the earliest start time that works, later times fill in automatically. Use “Pick one” to choose single times. Numbers show how many players are available.' }));
+  wrap.append(h('p', { class: 'hint', text: 'Tap the earliest start time that works, later times fill in automatically. Use “From–to” to choose a first and last start time. Numbers show how many players are available.' }));
 
   const upcoming = dates.filter((d) => d >= S.today);
   const unanswered = upcoming.filter((d) => !S.myDays[d]);
@@ -330,15 +332,18 @@ function myView() {
   for (const date of dates) {
     const st = dayState(date);
     const editable = canEdit(date);
+    // "From–to" mode: S.pick maps date → the first start time tapped (null = waiting for the first tap).
     const picking = S.pick.has(date);
+    const rangeStart = S.pick.get(date) ?? null;
     const status =
       st.kind === 'none' ? h('span', { class: 'badge todo', text: 'Not filled' })
         : st.kind === 'no' ? h('span', { class: 'badge', text: "Can't play" })
         : st.kind === 'from' ? h('span', { class: 'badge ok', text: `From ${st.yes[0]}` })
+        : st.kind === 'range' ? h('span', { class: 'badge ok', text: st.yes.length === 1 ? `Only ${st.yes[0]}` : `${st.yes[0]}–${st.yes.at(-1)}` })
         : h('span', { class: 'badge ok', text: `${st.yes.length} slots` });
 
     const tools = editable ? h('div', { class: 'tools' },
-      h('button', { class: 'btn small' + (picking ? ' on' : ''), 'aria-pressed': picking ? 'true' : 'false', onclick: () => { picking ? S.pick.delete(date) : S.pick.add(date); $('main').replaceChildren(myView()); } }, 'Pick one'),
+      h('button', { class: 'btn small' + (picking ? ' on' : ''), 'aria-pressed': picking ? 'true' : 'false', onclick: () => { picking ? S.pick.delete(date) : S.pick.set(date, null); $('main').replaceChildren(myView()); } }, 'From–to'),
       h('button', { class: 'btn small', 'aria-label': `Can't play ${date}`, onclick: () => saveDays([{ date, available: [] }]) }, '✕'),
       st.kind !== 'none' && h('button', { class: 'btn small', 'aria-label': `Clear ${date}`, onclick: () => saveDays([{ date, available: null }]) }, '↺'),
     ) : null;
@@ -349,17 +354,20 @@ function myView() {
         const v = S.myDays[date]?.[t];
         const count = ov?.slots.find((x) => x.time === t)?.count ?? 0;
         return h('button', {
-          class: 'slot' + (v === 'yes' ? ' yes' : v === 'no' ? ' no' : ''),
+          class: 'slot' + (v === 'yes' ? ' yes' : v === 'no' ? ' no' : '') + (rangeStart === t ? ' start' : ''),
           disabled: !editable,
           'aria-label': `${date} ${t}: ${v === 'yes' ? 'available' : v === 'no' ? 'not available' : 'not answered'}`,
           onclick: () => {
-            let available;
+            if (picking && rangeStart === null) {
+              S.pick.set(date, t);
+              return $('main').replaceChildren(myView());
+            }
+            let available = s.slot_times.slice(i);
             if (picking) {
-              const cur = new Set(st.yes);
-              cur.has(t) ? cur.delete(t) : cur.add(t);
-              available = s.slot_times.filter((x) => cur.has(x));
-            } else {
-              available = s.slot_times.slice(i);
+              // Second tap: everything between the two taps (either order), the rest of the day is "can't play".
+              const [a, b] = [s.slot_times.indexOf(rangeStart), i].sort((x, y) => x - y);
+              available = s.slot_times.slice(a, b + 1);
+              S.pick.delete(date);
             }
             saveDays([{ date, available }]);
           },
@@ -369,6 +377,9 @@ function myView() {
 
     wrap.append(h('div', { class: 'card' + (date < S.today ? ' past' : '') + (date === S.today ? ' today' : '') },
       h('div', { class: 'dayhead' }, h('span', { class: 'd', text: `${WD[isoWd(date)]} ${fmt(date)}` }), status, tools),
+      picking && editable && h('div', { class: 'pickhint', role: 'status', text: rangeStart === null
+        ? 'Tap the first time you can start.'
+        : `From ${rangeStart}. Now tap the last time you can start (same time again = only ${rangeStart}).` }),
       slots,
     ));
   }
