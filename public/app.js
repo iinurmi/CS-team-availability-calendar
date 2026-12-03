@@ -198,30 +198,28 @@ const LOGIN_TITLES = {
   'invite-cancelled': 'Discord was cancelled',
 };
 
-function renderLogin() {
+async function renderLogin() {
   const login = new URLSearchParams(location.search).get('login');
-  const titles = LOGIN_TITLES;
+  // With Discord login on, Discord is the main way in; the personal link text is only for servers without it.
+  const discord = await api('GET', '/api/auth/options').then((o) => o.discord, () => false);
   const notes = {
     'discord-taken': 'Each Discord account can be connected to one member only. Use your own Discord account, or ask your admin.',
     'invite-invalid': 'Ask your admin for a new invite. If you already connected Discord, just tap Log in with Discord.',
     'invite-cancelled': 'Open the invite link again to connect your Discord. It still works.',
-    'discord-unknown': 'Log in once with your personal link, then tap Profile → Connect Discord. After that, Discord login works on any device.',
-    'discord-failed': 'Try again, or use your personal link.',
+    'discord-unknown': 'Ask your team admin for a Discord invite link. Open it once, and after that Log in with Discord works on any device.',
+    'discord-failed': 'Try again in a moment.',
   };
-  const discordSlot = h('div', { class: 'discordlogin' });
+  const intro = discord
+    ? 'Discord account connected? Tap Log in with Discord. Not yet? Ask your team admin for a Discord invite link.'
+    : 'Each player has a personal login link. Ask your team admin for yours, open it on your phone, then "Add to Home Screen".';
   $('main').replaceChildren(
     h('div', { class: 'empty' },
-      h('h1', { text: titles[login] || 'Open your personal link' }),
-      notes[login] ? h('p', { text: notes[login] }) : null,
-      h('p', { text: 'Each player has a personal login link. Ask your team admin for yours, open it on your phone, then "Add to Home Screen".' }),
-      discordSlot,
+      h('h1', { text: LOGIN_TITLES[login] || (discord ? 'Log in' : 'Open your personal link') }),
+      notes[login] ? h('p', { text: notes[login] }) : h('p', { text: intro }),
+      discord ? h('div', { class: 'discordlogin' }, h('a', { class: 'btn primary', href: 'auth/discord/start?mode=login' }, 'Log in with Discord')) : null,
       adminLoginForm(),
     ),
   );
-  // The Discord button only shows when the server has Discord login turned on.
-  api('GET', '/api/auth/options').then((o) => {
-    if (o.discord) discordSlot.append(h('a', { class: 'btn primary', href: 'auth/discord/start?mode=login' }, 'Log in with Discord'));
-  }).catch(() => {});
 }
 
 // Admin password login (only works for admins who have set a password on the server).
