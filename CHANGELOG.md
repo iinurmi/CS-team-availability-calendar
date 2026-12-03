@@ -12,6 +12,8 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+## [0.7.1] – 2026-12-03
+
 ### Changed
 - **The admin password form is hidden from the login screen**, so players only see Discord login. Admins with a password open the login page with `?admin` at the end of the address (e.g. `…/cs-kalenteri/?admin`). Password login itself works as before.
 - **Make player** now asks for a second tap ("Remove admin?") before taking away someone's admin rights, because it also removes their admin password. If you demote yourself, the app reloads as a player.
