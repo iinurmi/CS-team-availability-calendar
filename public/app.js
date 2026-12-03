@@ -202,6 +202,8 @@ async function renderLogin() {
   const login = new URLSearchParams(location.search).get('login');
   // With Discord login on, Discord is the main way in; the personal link text is only for servers without it.
   const discord = await api('GET', '/api/auth/options').then((o) => o.discord, () => false);
+  // The admin password form is hidden from players; admins open the login page with "?admin" to see it.
+  const showPassword = new URLSearchParams(location.search).has('admin');
   const notes = {
     'discord-taken': 'Each Discord account can be connected to one member only. Use your own Discord account, or ask your admin.',
     'invite-invalid': 'Ask your admin for a new invite. If you already connected Discord, just tap Log in with Discord.',
@@ -217,7 +219,7 @@ async function renderLogin() {
       h('h1', { text: LOGIN_TITLES[login] || (discord ? 'Log in' : 'Open your personal link') }),
       notes[login] ? h('p', { text: notes[login] }) : h('p', { text: intro }),
       discord ? h('div', { class: 'discordlogin' }, h('a', { class: 'btn primary', href: 'auth/discord/start?mode=login' }, 'Log in with Discord')) : null,
-      adminLoginForm(),
+      showPassword ? adminLoginForm() : null,
     ),
   );
 }
@@ -248,7 +250,7 @@ function adminLoginForm() {
     h('label', { text: 'Password' }), pw,
     msg,
     h('div', { class: 'row' }, h('span', { class: 'spacer' }), btn));
-  return h('details', { class: 'adminlogin' }, h('summary', { text: 'Admin login with password' }), form);
+  return h('details', { class: 'adminlogin', open: true }, h('summary', { text: 'Admin login with password' }), form);
 }
 function renderError(e) {
   $('main').replaceChildren(h('div', { class: 'empty' }, h('h1', { text: 'Something went wrong' }), h('p', { text: e.message })));
@@ -676,7 +678,14 @@ async function adminView() {
         m.active && confirmButton('New link', 'Old link stops working. Sure?', 'btn small', run(async () => {
           const r = await api('POST', `/api/admin/members/${m.id}/link`); linkBox(m.name, r.link, slot);
         })),
-        h('button', { class: 'btn small', onclick: run(async () => { await api('PATCH', `/api/admin/members/${m.id}`, { role: m.role === 'admin' ? 'player' : 'admin' }); render(); }) }, m.role === 'admin' ? 'Make player' : 'Make admin'),
+        m.role === 'admin'
+          // Taking away admin rights also removes their admin password, so ask first.
+          ? confirmButton('Make player', m.id === S.me.id ? 'Remove YOUR admin?' : 'Remove admin?', 'btn small', run(async () => {
+            await api('PATCH', `/api/admin/members/${m.id}`, { role: 'player' });
+            if (m.id === S.me.id) return location.replace(location.pathname); // you are no longer an admin
+            render();
+          }))
+          : h('button', { class: 'btn small', onclick: run(async () => { await api('PATCH', `/api/admin/members/${m.id}`, { role: 'admin' }); render(); }) }, 'Make admin'),
         h('button', { class: 'btn small', onclick: run(async () => { await api('PATCH', `/api/admin/members/${m.id}`, { active: !m.active }); S.members = []; render(); }) }, m.active ? 'Deactivate' : 'Activate'),
         !m.active && confirmButton('Delete', 'Delete forever?', 'btn small danger', run(async () => {
           await api('DELETE', `/api/admin/members/${m.id}`); render();

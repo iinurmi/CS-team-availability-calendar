@@ -184,7 +184,7 @@ It prints your **personal login link**. That link logs you in without a password
 docker compose exec app node --disable-warning=ExperimentalWarning src/cli.js set-password "YourNick" --generate
 ```
 
-**Double-click** the printed password (24 letters and digits) and save it in your password manager. Then log in on the login screen via **Admin login with password**. Type your nickname yourself, and don't let the browser autofill an old password.
+**Double-click** the printed password (24 letters and digits) and save it in your password manager. Then open the login page with `?admin` at the end of the address (e.g. `https://yourteam.fi/cs-kalenteri/?admin`) and use **Admin login with password**. The form is hidden from the normal login screen. Type your nickname yourself, and don't let the browser autofill an old password.
 
 ## 10. Set up the team in the app
 

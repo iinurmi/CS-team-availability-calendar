@@ -54,7 +54,7 @@ Every member has a **personal secret link** (`/l/<random token>`). Opening it se
 - Lost phone or leaked link: Admin → **New link**. The old link and all existing sessions stop working.
 - Player leaves: **Deactivate** (history kept) or **Delete** (all their data removed).
 
-**Admin password (optional):** admins can also log in with nickname + password, via "Admin login with password" on the login screen. Set it on the server; the generated password is shown once, so save it in your password manager:
+**Admin password (optional):** admins can also log in with nickname + password. The form is hidden from players: open the login page with `?admin` at the end of the address (e.g. `https://example.fi/cs-kalenteri/?admin`). Set it on the server; the generated password is shown once, so save it in your password manager:
 
 ```bash
 npm run set-password -- "YourNick" --generate     # or without --generate to type your own (min 16 chars)
