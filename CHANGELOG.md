@@ -12,6 +12,8 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+## [0.5.0] – 2026-12-03
+
 ### Changed
 - **Logins last 1 year** instead of 180 days, so players don't need to log in again during or between seasons. This applies from your next login. Phones already logged in keep their old end date. If a phone is lost, an admin's **New link** for that player still logs out all their devices.
 
