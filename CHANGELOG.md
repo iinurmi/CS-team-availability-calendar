@@ -12,6 +12,12 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+### Changed
+- **Logins last 1 year** instead of 180 days, so players don't need to log in again during or between seasons. This applies from your next login. Phones already logged in keep their old end date. If a phone is lost, an admin's **New link** for that player still logs out all their devices.
+
+### Added
+- A draft plan for an optional **Log in with Discord** ([decision 0009](docs/decisions/0009-discord-login.md), not built yet).
+
 ## [0.4.0] – 2026-12-03
 
 ### Changed

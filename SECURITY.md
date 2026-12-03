@@ -17,7 +17,7 @@
   - The key is kept **outside the database**: in `LINK_KEY` (env), or else `data/link.key`, created automatically and readable only by the app user.
   - A copy of the database or its backups alone reveals no links.
   - Someone with full server access (database + key) could read them. That's accepted for this app; see `docs/decisions/0007-viewable-links.md`.
-- Session cookie: `HttpOnly`, `SameSite=Lax`, and `Secure` when served over HTTPS.
+- Session cookie: `HttpOnly`, `SameSite=Lax`, and `Secure` when served over HTTPS. It lasts 1 year, so a lost phone stays logged in that long unless an admin deactivates the member or makes a **New link** for them, which logs out every device.
 - CSRF: state changes must be `application/json` and same-origin (`Origin` checked).
 - Rate limiting on login links and API keys (per IP).
 - **Admin passwords** (optional):

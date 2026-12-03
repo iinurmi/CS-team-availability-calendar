@@ -64,15 +64,10 @@ Propose the number with a one-line reason and let the user confirm.
 **If the user wants to undo before pushing:** `git tag -d vX.Y.Z` and `git reset --soft HEAD~1`. This keeps all the file changes and only removes the commit and tag. Never undo after pushing; make a fix release instead.
 
 ## 7. Give the server update steps (only after Actions are green)
-Always include a backup first:
+Always include a backup and update server:
 
 ```bash
-ssh root@<server-ip>
-cd /opt/calendar
-docker compose exec -T app node --disable-warning=ExperimentalWarning src/cli.js backup
-git pull
-docker compose up -d --build
-docker compose ps        # app should be "healthy" after ~30 s
+cd /opt/calendar && docker compose exec -T app node --disable-warning=ExperimentalWarning src/cli.js backup && git pull && docker compose up -d --build && docker compose ps
 ```
 
 Then:

@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 
 export const SESSION_COOKIE = 'cs_session';
-export const SESSION_DAYS = 180;
+export const SESSION_DAYS = 365; // one year, so players stay logged in across seasons
 
 export const newToken = () => crypto.randomBytes(32).toString('base64url');
 export const hash = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
