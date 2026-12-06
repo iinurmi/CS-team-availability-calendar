@@ -1,6 +1,7 @@
 # Production on any Linux server (e.g. Hetzner). Caddy gets HTTPS certificates automatically.
 #   1. copy .env.example to .env and set DOMAIN + BASE_URL
-#   2. docker compose up -d
+#   2. docker network create web; mkdir -p /opt/caddy-apps
+#   3. docker compose up -d
 services:
   app:
     build: .
@@ -26,10 +27,18 @@ services:
       - "443:443"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - /opt/caddy-apps:/etc/caddy/apps:ro   # route files for other apps on this domain (can be empty)
       - caddy_data:/data
       - caddy_config:/config
+    networks: [default, web]   # "web" lets Caddy reach other apps' containers
     depends_on: [app]
 
 volumes:
   caddy_data:
   caddy_config:
+
+# Shared network for other apps that Caddy routes to. Create it once on the server:
+#   docker network create web
+networks:
+  web:
+    external: true

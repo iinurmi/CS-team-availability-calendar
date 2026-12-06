@@ -155,6 +155,7 @@ dig +short yourteam.fi @1.1.1.1
 On the server:
 
 ```bash
+docker network create web; mkdir -p /opt/caddy-apps
 cd /opt/calendar && docker compose up -d --build && sleep 20 && docker compose ps && docker compose logs caddy 2>&1 | grep -iE "certificate obtained|error" | tail -5
 ```
 
@@ -226,6 +227,22 @@ cd /opt/calendar && docker compose exec -T app node --disable-warning=Experiment
 ```
 
 Logins and data are kept. Database changes in new versions run automatically. Check [CHANGELOG.md](../CHANGELOG.md) for steps marked **⚠️ Deploy**.
+
+## Other apps on the same domain (optional)
+
+The calendar's Caddy can also serve other apps you run on this server, each under its own path (see [decision 0012](decisions/0012-shared-caddy-for-other-apps.md)):
+
+1. Run the other app with Docker Compose, attached to the shared `web` network, with a container name such as `ostoslista`.
+2. Put a route file in `/opt/caddy-apps`, e.g. `/opt/caddy-apps/ostoslista.caddy`:
+
+   ```
+   handle /ostoslista* {
+   	reverse_proxy ostoslista:3000
+   }
+   ```
+3. Reload Caddy: `cd /opt/calendar && docker compose restart caddy`
+
+Only host apps you trust here: they share the browser origin with the calendar. To remove an app, delete its file and restart Caddy again.
 
 ## Log in with Discord (optional)
 

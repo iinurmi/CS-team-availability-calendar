@@ -19,6 +19,7 @@ Short notes on **why** the project is built the way it is, so nobody (human or A
 | [0009](0009-discord-login.md) | Optional "Log in with Discord" | Accepted |
 | [0010](0010-discord-invites.md) | One-time Discord invites; Discord becomes the main login | Accepted |
 | [0011](0011-public-availability-link.md) | Public availability link (no login, no names) | Accepted |
+| [0012](0012-shared-caddy-for-other-apps.md) | The calendar's Caddy can route other apps on the same domain | Accepted |
 
 Template:
 

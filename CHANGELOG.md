@@ -12,6 +12,11 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+## [0.8.0] – 2026-12-06
+
+### Changed
+- **Other apps can share the calendar's web address.** The calendar's Caddy (the part that handles HTTPS) can now also send traffic to other apps on the same server, e.g. `https://<domain>/ostoslista`, using small route files in `/opt/caddy-apps` on the server. The calendar itself works exactly as before, and login links stay the same. See [decision 0012](docs/decisions/0012-shared-caddy-for-other-apps.md). **⚠️ Deploy:** on the server, run `docker network create web; mkdir -p /opt/caddy-apps` before updating.
+
 ## [0.7.1] – 2026-12-03
 
 ### Changed
