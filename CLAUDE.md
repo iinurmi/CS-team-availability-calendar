@@ -21,6 +21,7 @@ A mobile-first availability calendar for a CS2 team. Public GitHub repo, self-ho
    - A new or changed API endpoint needs a test in `test/security.test.js` covering anonymous (401), player (403 where relevant) and admin access.
    - Logic changes need tests in `test/logic.test.js`.
 3. Run `npm test`. For UI changes, also check in the browser at mobile size.
+   - If `public/` changed, run the **unslop-ui** skill with `--plan` on the changed files only. Show the user its list of suggestions and apply only what they approve. Its suggestions are a matter of taste, so it is never a blocker. Icon buttons with an `aria-label` (✕, ↺, ⧉) are real controls: keep them. For a full pass over all of `public/` (e.g. after a redesign), use `--surface --plan`, and only when the user asks.
 4. **Add a line to `CHANGELOG.md` under Unreleased**, in plain language. Mark anything needed at deploy time with **⚠️ Deploy:**.
 5. If the change is hard to reverse or changes a past choice (auth, database, hosting, data model), **add a decision record** in `docs/decisions/`.
 6. Update `docs/API.md` if `/api/v1` responses change, since bots and AI depend on it.
