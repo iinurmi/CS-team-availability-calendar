@@ -21,6 +21,7 @@ Short notes on **why** the project is built the way it is, so nobody (human or A
 | [0011](0011-public-availability-link.md) | Public availability link (no login, no names) | Accepted |
 | [0012](0012-shared-caddy-for-other-apps.md) | The calendar's Caddy can route other apps on the same domain | Accepted |
 | [0013](0013-away-days.md) | "Away" days, stored separately from availability | Accepted |
+| [0014](0014-light-design-and-away-button.md) | Light design, and Away replaces the "Can't play" button | Accepted (amends 0013) |
 
 Template:
 

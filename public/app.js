@@ -356,7 +356,7 @@ function myView() {
   }
 
   wrap.append(weekNav());
-  wrap.append(h('p', { class: 'hint', text: 'Tap the earliest start time that works, later times fill in automatically. Use “From–to” to choose a first and last start time. Numbers show how many players are available.' }));
+  wrap.append(h('p', { class: 'hint', text: 'Tap the earliest start time that works. Later times fill in. Use “From–to” to pick a first and last time. Can’t play a day? Tap Away. Numbers show players available.' }));
 
   const upcoming = dates.filter((d) => d >= S.today);
   // Away days are deliberate one-offs: "copy" and "rest of week" leave them alone.
@@ -370,7 +370,7 @@ function myView() {
       });
       if (days.length) saveDays(days);
     } }, '⧉ Copy last week'),
-    unanswered.length > 0 && h('button', { class: 'btn small', onclick: () => saveDays(unanswered.map((d) => ({ date: d, available: [] }))) }, `✕ Rest of week: can't play (${unanswered.length})`),
+    unanswered.length > 0 && h('button', { class: 'btn small', onclick: () => saveDays(unanswered.map((d) => ({ date: d, away: true }))) }, `Rest of week: away (${unanswered.length})`),
   ));
 
   if (!dates.length) wrap.append(h('div', { class: 'empty', text: 'No game days this week.' }));
@@ -391,9 +391,9 @@ function myView() {
 
     const tools = editable ? h('div', { class: 'tools' },
       h('button', { class: 'btn small' + (picking ? ' on' : ''), 'aria-pressed': picking ? 'true' : 'false', onclick: () => { picking ? S.pick.delete(date) : S.pick.set(date, null); $('main').replaceChildren(myView()); } }, 'From–to'),
-      h('button', { class: 'btn small', 'aria-label': `Can't play ${date}`, onclick: () => saveDays([{ date, available: [] }]) }, '✕'),
-      h('button', { class: 'btn small' + (st.kind === 'away' ? ' on' : ''), 'aria-label': `Mark ${date} as away`, onclick: () => { S.awayEdit = S.awayEdit === date ? null : date; $('main').replaceChildren(myView()); } }, 'Away'),
-      st.kind !== 'none' && h('button', { class: 'btn small', 'aria-label': `Clear ${date}`, onclick: () => saveDays([{ date, available: null }]) }, '↺'),
+      // Away = can't play this day (the note is optional). Clear only shows when the day has an answer.
+      h('button', { class: 'btn small' + (st.kind === 'away' ? ' awayon' : ''), 'aria-label': `Away on ${date}`, 'aria-pressed': st.kind === 'away' ? 'true' : 'false', onclick: () => { S.awayEdit = S.awayEdit === date ? null : date; $('main').replaceChildren(myView()); } }, 'Away'),
+      st.kind !== 'none' && h('button', { class: 'btn small', 'aria-label': `Clear ${date}`, onclick: () => saveDays([{ date, available: null }]) }, 'Clear'),
     ) : null;
 
     const ov = ovByDate[date];
@@ -424,8 +424,8 @@ function myView() {
     );
 
     wrap.append(h('div', { class: 'card' + (date < S.today ? ' past' : '') + (date === S.today ? ' today' : '') + (st.kind === 'away' ? ' away' : '') },
-      h('div', { class: 'dayhead' }, h('span', { class: 'd', text: `${WD[isoWd(date)]} ${fmt(date)}` }), status, tools),
-      st.kind === 'away' && S.awayEdit !== date && h('div', { class: 'awaynote', text: st.note ? `Away: ${st.note}` : 'Away the whole day. Tap a time if your plans change.' }),
+      h('div', { class: 'dayhead' }, h('div', { class: 'dayinfo' }, h('span', { class: 'd', text: `${WD[isoWd(date)]} ${fmt(date)}` }), status), tools),
+      st.kind === 'away' && S.awayEdit !== date && h('div', { class: 'awaynote', text: st.note ? `Away: ${st.note}` : 'Can’t play this day. Tap a time if your plans change.' }),
       editable && S.awayEdit === date && awayForm(date, st),
       picking && editable && h('div', { class: 'pickhint', role: 'status', text: rangeStart === null
         ? 'Tap the first time you can start.'
@@ -455,7 +455,6 @@ function awayForm(date, st) {
 
 // ---------- Team ----------
 function teamView() {
-  const s = season();
   const ov = S.overview;
   const min = ov.min_players;
   const wrap = h('div', {}, weekNav());
@@ -467,10 +466,10 @@ function teamView() {
     const none = [...everyone].filter((n) => !someTime.has(n)).sort((a, b) => a.localeCompare(b));
     const weekText = `Week ${weekNo(S.weekStart)} (${fmt(S.weekStart)}–${fmt(addDays(S.weekStart, 6))})`;
     wrap.append(h('div', { class: 'card notimes' },
-      h('div', { class: 'dayhead' },
-        h('span', { class: 'd', text: none.length ? `No times available this week (${none.length})` : 'Everyone has at least one time this week ✓' }),
-        none.length ? h('button', { class: 'btn small', onclick: () => copyText(`${weekText} – no times available: ${mentions(none)}`) }, 'Copy') : null),
-      none.length ? h('div', { class: 'names', text: none.join(', ') }) : null));
+      h('div', { class: 'info' },
+        h('div', { class: 'title', text: none.length ? `No times this week (${none.length})` : 'Everyone has times this week' }),
+        none.length ? h('div', { class: 'who', text: none.join(', ') }) : null),
+      none.length ? h('button', { class: 'btn small', onclick: () => copyText(`${weekText} – no times available: ${mentions(none)}`) }, 'Copy') : null));
   }
 
   const best = ov.best_slots.slice(0, 8);
@@ -481,7 +480,6 @@ function teamView() {
 
   for (const day of ov.days) {
     const grid = h('div', { class: 'heat' });
-    grid.style.gridTemplateColumns = `repeat(${s.slot_times.length}, 1fr)`;
     for (const slot of day.slots) {
       const lvl = slot.count >= min ? 'l3' : slot.count >= min - 1 ? 'l2' : slot.count > 0 ? 'l1' : '';
       const key = `${day.date}|${slot.time}`;
@@ -494,7 +492,7 @@ function teamView() {
     const open = day.slots.find((x) => S.openCell === `${day.date}|${x.time}`);
     const details = h('div', { class: 'names' },
       open && h('div', { class: 'slotnames' },
-        h('div', {}, h('b', { text: `${open.time} available (${open.count}): ` }), open.available.join(', ') || '–'),
+        h('div', {}, h('b', { text: `${open.time} available (${open.count}): ` }), open.available.join(', ') || 'nobody yet'),
         open.count > 0 && h('button', { class: 'btn small', onclick: () => copyText(`${WD[day.weekday]} ${fmt(day.date)} ${open.time} – available (${open.count}): ${mentions(open.available)}`) }, 'Copy names')),
       day.away?.length > 0 && h('div', { class: 'awaynames' }, h('b', { text: 'Away: ' }), day.away.join(', ')),
       day.not_answered.length > 0 && h('div', {}, h('b', { text: 'Not answered: ' }), day.not_answered.join(', ')),
@@ -502,7 +500,7 @@ function teamView() {
     wrap.append(h('div', { class: 'card' + (day.date < S.today ? ' past' : '') + (day.date === S.today ? ' today' : '') },
       h('div', { class: 'dayhead' },
         h('span', { class: 'd', text: `${WD_LONG[day.weekday]} ${fmt(day.date)}` }),
-        day.slots.some((x) => x.enough) ? h('span', { class: 'badge ok', text: 'Playable' }) : null,
+        day.slots.some((x) => x.enough) ? h('span', { class: 'badge ok playable', text: 'Playable' }) : null,
       ),
       grid, details,
     ));

@@ -12,6 +12,10 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+### Changed
+- **New light look.** The calendar now has a light, calmer design: white cards, blue for times you can play, orange-red for Away. Time buttons are bigger (5 per row), and the Team view shows each time as a larger tile with the number of players, so it's easier to read on a phone. Admin, login and the shared availability page got the same look. See [decision 0014](docs/decisions/0014-light-design-and-away-button.md).
+- **"Can't play" is now "Away".** Each day has three buttons: **From–to**, **Away** and **Clear**. To say you can't play a day, tap **Away** (the note is optional). The old ✕ button is gone, and **Clear** replaces ↺ and only shows when the day has an answer. **Rest of week: away** marks the week's unanswered days as away. Days you already marked with ✕ stay as they were.
+
 ## [0.9.0] – 2026-12-10
 
 ### Added
