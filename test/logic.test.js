@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOverview, cleanDiscordUsername, cleanMemberName, isDate, mondayOf, publicDays, publicWeekStart, seasonDates, validateSeason } from '../src/logic.js';
+import { buildOverview, cleanAwayNote, cleanDiscordUsername, cleanMemberName, isDate, mondayOf, publicDays, publicWeekStart, seasonDates, validateSeason } from '../src/logic.js';
 import { startTestServer } from './helpers.js';
 import { addDays } from '../src/logic.js';
 
@@ -34,6 +34,30 @@ test('overview counts players and finds best slots', () => {
   assert.equal(ov.days[0].slots[1].count, 2);
   assert.deepEqual(ov.days[0].not_answered, ['P3']);
   assert.equal(ov.best_slots[0].time, '20:00');
+});
+
+test('overview: away members count as answered and are listed separately', () => {
+  const season = { start_date: '2026-08-03', end_date: '2026-08-04', weekdays: [1, 2], slot_times: ['19:00', '20:00'] };
+  const members = [1, 2, 3].map((id) => ({ id, name: 'P' + id }));
+  const rows = [{ member_id: 1, date: '2026-08-03', time: '20:00', status: 'yes' }];
+  const away = [{ member_id: 2, date: '2026-08-03' }];
+  const ov = buildOverview({ season, members, rows, away, from: '2026-08-03', to: '2026-08-04', minPlayers: 2 });
+  assert.deepEqual(ov.days[0].away, ['P2']);
+  assert.deepEqual(ov.days[0].answered, ['P1', 'P2']);
+  assert.deepEqual(ov.days[0].not_answered, ['P3']);
+  assert.equal(ov.days[0].slots[1].count, 1);
+  assert.deepEqual(ov.days[1].away, []); // only that day
+  assert.deepEqual(ov.days[1].not_answered, ['P1', 'P2', 'P3']);
+});
+
+test('away note: optional, trimmed, max 80 characters', () => {
+  assert.equal(cleanAwayNote(undefined), null);
+  assert.equal(cleanAwayNote(null), null);
+  assert.equal(cleanAwayNote('   '), null);
+  assert.equal(cleanAwayNote(' wedding\n\tday '), 'wedding day');
+  assert.equal(cleanAwayNote('x'.repeat(80)).length, 80);
+  assert.throws(() => cleanAwayNote('x'.repeat(81)));
+  assert.throws(() => cleanAwayNote(42));
 });
 
 test('admin season lifecycle: create, edit, overlap rejected', async () => {

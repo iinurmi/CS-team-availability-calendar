@@ -139,6 +139,60 @@ test('admin can edit a player on their behalf', async () => {
   assert.equal(r.status, 200, r.text);
 });
 
+test('away days: own only, note optional and private, admin can mark others', async () => {
+  const gina = t.addMember('Gina');
+  const ginaCookie = await t.login(gina);
+  const day = addDays(t.today, 5);
+  const put = (cookie, d, extra = {}) => t.req('PUT', '/api/my', { cookie, body: { ...extra, days: [{ date: day, ...d }] } });
+  // anonymous
+  assert.equal((await t.req('PUT', '/api/my', { body: { days: [{ date: day, away: true }] } })).status, 401);
+  // without a note
+  assert.equal((await put(ginaCookie, { available: ['20:00'] })).status, 200);
+  assert.equal((await put(ginaCookie, { away: true })).status, 200);
+  let my = (await t.req('GET', '/api/my', { cookie: ginaCookie })).json;
+  assert.deepEqual(my.away[day], { note: null });
+  assert.equal(my.days[day], undefined); // marking away cleared the start times
+  // blank note = no note
+  await put(ginaCookie, { away: true, note: '   ' });
+  assert.equal((await t.req('GET', '/api/my', { cookie: ginaCookie })).json.away[day].note, null);
+  // with a note
+  assert.equal((await put(ginaCookie, { away: true, note: '  wedding\n trip ' })).status, 200);
+  assert.equal((await t.req('GET', '/api/my', { cookie: ginaCookie })).json.away[day].note, 'wedding trip');
+  // teammates and bots see the name, never the note
+  const ov = await t.req('GET', `/api/overview?from=${day}&to=${day}`, { cookie: aliceCookie });
+  assert.deepEqual(ov.json.days[0].away, ['Gina']);
+  assert.ok(ov.json.days[0].answered.includes('Gina'));
+  assert.ok(!ov.json.days[0].not_answered.includes('Gina'));
+  assert.ok(!ov.text.includes('wedding'));
+  assert.ok(!(await t.req('GET', `/api/v1/overview?from=${day}&to=${day}`, { cookie: aliceCookie })).text.includes('wedding'));
+  // another player can't read or set it
+  assert.equal((await t.req('GET', `/api/my?member_id=${gina.id}`, { cookie: aliceCookie })).status, 403);
+  assert.equal((await put(aliceCookie, { away: true }, { member_id: gina.id })).status, 403);
+  // admin can read the note and edit on their behalf
+  assert.equal((await t.req('GET', `/api/my?member_id=${gina.id}`, { cookie: adminCookie })).json.away[day].note, 'wedding trip');
+  assert.equal((await put(adminCookie, { away: true, note: 'told me on Discord' }, { member_id: gina.id })).status, 200);
+  // choosing start times again clears away
+  assert.equal((await put(ginaCookie, { available: ['21:00'] })).status, 200);
+  my = (await t.req('GET', '/api/my', { cookie: ginaCookie })).json;
+  assert.equal(my.away[day], undefined);
+  assert.equal(my.days[day]['21:00'], 'yes');
+  // clearing the day clears away too
+  await put(ginaCookie, { away: true });
+  await put(ginaCookie, { available: null });
+  assert.equal((await t.req('GET', '/api/my', { cookie: ginaCookie })).json.away[day], undefined);
+  // validation
+  assert.equal((await put(ginaCookie, { away: false })).status, 400);
+  assert.equal((await put(ginaCookie, { away: true, available: [] })).status, 400);
+  assert.equal((await put(ginaCookie, { away: true, note: 'x'.repeat(81) })).status, 400);
+  assert.equal((await put(ginaCookie, { away: true, note: 5 })).status, 400);
+  assert.equal((await put(ginaCookie, { available: [], note: 'x' })).status, 400);
+  // past days: players no, admins yes
+  const past = addDays(t.today, -1);
+  assert.equal((await t.req('PUT', '/api/my', { cookie: ginaCookie, body: { days: [{ date: past, away: true }] } })).status, 403);
+  assert.equal((await t.req('PUT', '/api/my', { cookie: adminCookie, body: { member_id: gina.id, days: [{ date: past, away: true }] } })).status, 200);
+  t.db.prepare('UPDATE members SET active = 0 WHERE id = ?').run(gina.id);
+});
+
 test('players cannot change past days, admins can', async () => {
   const past = addDays(t.today, -1);
   assert.equal((await t.req('PUT', '/api/my', { cookie: aliceCookie, body: { days: [{ date: past, available: [] }] } })).status, 403);

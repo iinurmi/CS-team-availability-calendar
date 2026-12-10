@@ -51,6 +51,19 @@ export function isValidTimezone(tz) {
   }
 }
 
+export const MAX_AWAY_NOTE = 80;
+/**
+ * Optional note on an "away" day (e.g. "wedding"). Missing or blank means no note (null).
+ * Control characters are stripped and whitespace collapsed, like names.
+ */
+export function cleanAwayNote(note) {
+  if (note === undefined || note === null) return null;
+  if (typeof note !== 'string') throw bad('note must be text');
+  const n = note.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (n.length > MAX_AWAY_NOTE) throw bad(`note must be at most ${MAX_AWAY_NOTE} characters`);
+  return n || null;
+}
+
 export function cleanName(name) {
   if (typeof name !== 'string') throw bad('name is required');
   // strip control characters, collapse whitespace
@@ -120,14 +133,18 @@ export function seasonDates(season, from = season.start_date, to = season.end_da
 /**
  * Build the team overview: for every date and start time, who is available.
  * rows: availability rows {member_id, date, time, status}
+ * away: away-day rows {member_id, date} (whole day "can't play"; notes are private and never included here)
  * members: active members [{id, name}]
+ * A member who is away counts as answered, and is listed in `away` (not in `not_answered`).
  */
-export function buildOverview({ season, members, rows, from, to, minPlayers }) {
+export function buildOverview({ season, members, rows, away = [], from, to, minPlayers }) {
   const dates = seasonDates(season, from, to);
   const byKey = new Map();
   for (const r of rows) byKey.set(`${r.member_id}|${r.date}|${r.time}`, r.status);
+  const awaySet = new Set(away.map((a) => `${a.member_id}|${a.date}`));
   const days = dates.map((date) => {
-    const answered = members.filter((m) => season.slot_times.some((t) => byKey.has(`${m.id}|${date}|${t}`)));
+    const isAway = (m) => awaySet.has(`${m.id}|${date}`);
+    const answered = members.filter((m) => isAway(m) || season.slot_times.some((t) => byKey.has(`${m.id}|${date}|${t}`)));
     const slots = season.slot_times.map((time) => {
       const available = members.filter((m) => byKey.get(`${m.id}|${date}|${time}`) === 'yes').map((m) => m.name);
       return { time, count: available.length, available, enough: available.length >= minPlayers };
@@ -137,6 +154,7 @@ export function buildOverview({ season, members, rows, from, to, minPlayers }) {
       weekday: isoWeekday(date),
       slots,
       answered: answered.map((m) => m.name),
+      away: members.filter(isAway).map((m) => m.name),
       not_answered: members.filter((m) => !answered.includes(m)).map((m) => m.name),
     };
   });

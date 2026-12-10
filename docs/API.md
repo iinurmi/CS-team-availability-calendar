@@ -29,13 +29,15 @@ The full grid for the active season: the one an admin made active, otherwise the
     {
       "date": "2026-08-09", "weekday": 7,
       "slots": [ { "time": "20:00", "count": 6, "available": ["A", "B"], "enough": true } ],
-      "answered": ["A", "B"], "not_answered": ["C"]
+      "answered": ["A", "B", "D"], "away": ["D"], "not_answered": ["C"]
     }
   ],
   "best_slots": [ { "date": "2026-08-09", "time": "20:00", "count": 6, "available": ["..."] } ],
   "discord_usernames": { "A": "_a_player" }
 }
 ```
+
+`away` lists members who marked the whole day as "can't play". They count as answered, so they are not in `not_answered` (or in `members_missing_days` of `/reminders`). Their private note is never included.
 
 `discord_usernames` maps a member's name to their Discord username, only for members who have set one. To ping someone in Discord, write `@` + the username (e.g. `@_a_player`). Members missing from the map have no username: write their plain name.
 

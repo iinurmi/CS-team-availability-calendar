@@ -92,6 +92,13 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 16px; }
 .badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--panel2); color: var(--muted); }
 .badge.ok { background: var(--yes-bg); color: #bbf7d0; }
 .badge.todo { background: #3a2f0b; color: #fde68a; }
+.badge.away { background: var(--no); color: #fff; font-weight: 600; }
+.card.away { border-color: var(--no); background: var(--no-bg); }
+.awaynote { color: #fca5a5; font-size: 13px; margin: -4px 0 10px; overflow-wrap: anywhere; }
+.awayform { margin: -4px 0 10px; }
+.awayform label { margin-top: 0; }
+.awayform .row { margin-top: 8px; }
+.awaynames b { color: #fca5a5; }
 
 /* Team grid */
 .heat { display: grid; gap: 4px; }

@@ -10,7 +10,7 @@ import {
   sessionCookie, verifyPassword,
 } from './auth.js';
 import {
-  HttpError, bad, addDays, buildOverview, cleanDiscordUsername, cleanMemberName, cleanName, isDate, isTime, isValidTimezone,
+  HttpError, bad, addDays, buildOverview, cleanAwayNote, cleanDiscordUsername, cleanMemberName, cleanName, isDate, isTime, isValidTimezone,
   isoWeekday, publicDays, publicWeekStart, seasonRow, todayIn, validateSeason,
 } from './logic.js';
 
@@ -147,8 +147,9 @@ export function createApp({ db, config }) {
 
   function overview(season, from, to) {
     const rows = q('SELECT member_id, date, time, status FROM availability WHERE date >= ? AND date <= ?').all(from, to);
+    const away = q('SELECT member_id, date FROM away_days WHERE date >= ? AND date <= ?').all(from, to);
     const members = activeMembers();
-    return { ...buildOverview({ season, members, rows, from, to, minPlayers: team().min_players }), discord_usernames: discordNames(members) };
+    return { ...buildOverview({ season, members, rows, away, from, to, minPlayers: team().min_players }), discord_usernames: discordNames(members) };
   }
   function rangeFromQuery(url, season) {
     let from = url.searchParams.get('from');
@@ -442,13 +443,20 @@ export function createApp({ db, config }) {
     );
     const days = {};
     for (const r of rows) (days[r.date] ||= {})[r.time] = r.status;
-    return { season, days };
+    // Away days (whole day "can't play"). The note is private: only shown here, to the member and admins.
+    const away = {};
+    for (const r of q('SELECT date, note FROM away_days WHERE member_id = ? AND date >= ? AND date <= ?').all(
+      memberId, season.start_date, season.end_date,
+    )) away[r.date] = { note: r.note };
+    return { season, days, away };
   });
 
   /**
    * Body: { days: [ { date: "2026-08-03", available: ["19:00","19:30"] } ] }
    *   available = list of start times that work; all other slots of that day become "no".
    *   available = null clears the day (back to "not answered").
+   * Or: { date, away: true, note?: "wedding" } marks the whole day as "can't play" (away). The note is optional.
+   *   A day is either away or has start-time answers: saving one clears the other.
    * Admins may pass member_id to edit someone else (e.g. a player without a phone).
    */
   route('PUT', '/api/my', (ctx) => {
@@ -470,6 +478,12 @@ export function createApp({ db, config }) {
       if (!season || !season.weekdays.includes(isoWeekday(d.date))) {
         throw bad(`${d.date} is not a game day in any season`);
       }
+      if (d.away !== undefined) {
+        if (d.away !== true) throw bad(`away must be true for ${d.date}`);
+        if (d.available !== undefined) throw bad(`send either away or available for ${d.date}, not both`);
+        return { date: d.date, away: true, note: cleanAwayNote(d.note) };
+      }
+      if (d.note !== undefined) throw bad(`note is only allowed with away for ${d.date}`);
       if (d.available !== null) {
         if (!Array.isArray(d.available) || !d.available.every((x) => isTime(x) && season.slot_times.includes(x))) {
           throw bad(`invalid times for ${d.date}`);
@@ -479,9 +493,16 @@ export function createApp({ db, config }) {
     });
     const del = q('DELETE FROM availability WHERE member_id = ? AND date = ?');
     const ins = q('INSERT INTO availability (member_id, date, time, status) VALUES (?, ?, ?, ?)');
+    const delAway = q('DELETE FROM away_days WHERE member_id = ? AND date = ?');
+    const insAway = q('INSERT INTO away_days (member_id, date, note) VALUES (?, ?, ?)');
     tx(db, () => {
       for (const p of plan) {
         del.run(memberId, p.date);
+        delAway.run(memberId, p.date);
+        if (p.away) {
+          insAway.run(memberId, p.date, p.note);
+          continue;
+        }
         if (p.available === null) continue;
         for (const time of p.slots) ins.run(memberId, p.date, time, p.available.includes(time) ? 'yes' : 'no');
       }

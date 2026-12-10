@@ -94,6 +94,18 @@ const MIGRATIONS = [
   ALTER TABLE team ADD COLUMN public_enc TEXT;
   ALTER TABLE team ADD COLUMN public_week TEXT;
   `,
+  // v9: "away" days: a member deliberately marks a whole day as "can't play", with an optional private note.
+  // Separate from availability (see docs/decisions/0013-away-days.md). A day is either away OR has slot answers.
+  `
+  CREATE TABLE away_days (
+    member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    note TEXT,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (member_id, date)
+  );
+  CREATE INDEX away_days_date ON away_days(date);
+  `,
 ];
 
 export function openDb(file) {
