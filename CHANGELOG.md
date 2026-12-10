@@ -12,6 +12,8 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+## [0.9.0] – 2026-12-10
+
 ### Added
 - **Mark a day as "Away".** In My times, tap **Away** on a day you know you can't play (a wedding, a trip). You can add a short note for yourself, but it's optional. Only you and admins see the note. The day turns red, and teammates see your name under **Away** in the Team view. Away players aren't counted as "not answered", so reminders skip them. Tapping a time on that day switches back to normal. See [decision 0013](docs/decisions/0013-away-days.md). The database updates itself on start (migration v9); no extra deploy steps.
 
