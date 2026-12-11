@@ -1,6 +1,6 @@
 {
   "name": "cs-team-calendar",
-  "version": "0.11.3",
+  "version": "0.12.0",
   "description": "Mobile-first availability calendar for a Counter-Strike team. Zero dependencies, self-hostable.",
   "private": true,
   "type": "module",
