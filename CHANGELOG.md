@@ -12,6 +12,8 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+## [0.11.2] – 2026-12-11
+
 ### Changed
 - **Admin: adding a player is behind a button.** Under the member list, tap **Add new player** to open the form (Nickname, Role, **Add** / **Cancel**). It's hidden the rest of the time.
 
