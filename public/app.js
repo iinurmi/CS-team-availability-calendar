@@ -400,8 +400,8 @@ function myView() {
     const tools = editable ? h('div', { class: 'tools' },
       h('button', { class: 'btn small' + (picking ? ' on' : ''), 'aria-pressed': picking ? 'true' : 'false', onclick: () => { picking ? S.pick.delete(date) : S.pick.set(date, null); $('main').replaceChildren(myView()); } }, 'From–to'),
       // Away = can't play this day (the note is optional). Clear only shows when the day has an answer.
-      h('button', { class: 'btn small' + (st.kind === 'away' ? ' awayon' : ''), 'aria-label': `Away on ${date}`, 'aria-pressed': st.kind === 'away' ? 'true' : 'false', onclick: () => saveDays([st.kind === 'away' ? { date, available: null } : { date, away: true }]) }, 'Away'),
-      st.kind !== 'none' && h('button', { class: 'btn small', 'aria-label': `Clear ${date}`, onclick: () => saveDays([{ date, available: null }]) }, 'Clear'),
+      h('button', { class: 'btn small awaybtn' + (st.kind === 'away' ? ' awayon' : ''), 'aria-label': `Away on ${date}`, 'aria-pressed': st.kind === 'away' ? 'true' : 'false', onclick: () => saveDays([st.kind === 'away' ? { date, available: null } : { date, away: true }]) }, 'Away'),
+      st.kind !== 'none' && h('button', { class: 'btn small ghost', 'aria-label': `Clear ${date}`, onclick: () => saveDays([{ date, available: null }]) }, 'Clear'),
     ) : null;
 
     const ov = ovByDate[date];

@@ -74,7 +74,11 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 16px; }
 .btn.danger { color: var(--danger); border-color: #f1c4c4; }
 .btn.small { padding: 5px 12px; min-height: 36px; font-size: 13px; border-radius: 18px; }
 .btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+.btn.awaybtn { border-color: var(--away-line); color: var(--away-text); }
 .btn.awayon { border-color: var(--away); background: var(--away); color: #fff; }
+/* Quiet text button for resets like Clear: set apart, less weight than the main actions. */
+.btn.ghost { border-color: transparent; background: none; color: var(--muted); padding-left: 8px; padding-right: 8px; }
+.tools .btn.ghost { margin-left: 4px; }
 
 .card {
   background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow);
@@ -97,8 +101,8 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 16px; }
 .slot .c { font-size: 11px; color: var(--muted); }
 .slot.yes { background: var(--accent); border-color: var(--accent); color: #fff; }
 .slot.yes .c { color: #fff; }
-.slot.no { background: var(--panel2); border-color: var(--panel2); color: #565d68; }
-.slot.no .c { color: #565d68; }
+.slot.no { color: var(--muted); }
+.slot.no .t { font-weight: 600; }
 .slot:disabled { cursor: default; }
 
 /* Status next to the date (My times): plain coloured text. Elsewhere a small pill. */
