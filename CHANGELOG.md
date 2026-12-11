@@ -12,6 +12,10 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+### Changed
+- **New colours.** The app uses the team palette: dark slate text, a calmer blue for picked times and buttons, and soft blue-grey tones in the Team view (darker = more players). The background has a light blue-grey tint. Away is a muted terracotta, "Not filled" stays amber, and risky admin actions are red. All text still passes contrast checks.
+- **New app icon** in the same colours. Phones that already added the app to the home screen may keep the old icon until it's added again.
+
 ## [0.11.3] – 2026-12-11
 
 ### Changed

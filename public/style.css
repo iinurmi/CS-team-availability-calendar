@@ -1,24 +1,30 @@
-/* "Light and calm" look (chosen 2026-12-10, see docs/decisions/0014-light-design-and-away-button.md).
+/* "Light and calm" look (chosen 2026-12-10, see docs/decisions/0014-light-design-and-away-button.md), team palette since 2026-12-11.
    Colours are checked for contrast (text at least 4.5:1 on its background). */
 :root {
-  --bg: #f3f4f6;
+  /* Team palette (2026-12-11): #2E4057 #4A6FA5 #5D737E #7BA7BC #91B7C7 #B8D0EB, plus three warm state colours. */
+  --bg: #f2f5f8;
   --panel: #ffffff;
-  --panel2: #f3f4f6;
-  --line: #dfe3e8;
-  --text: #14181f;
-  --muted: #5b6573;
-  --accent: #2f6fec;
-  --accent-soft: #dbe7ff;
-  --accent-text: #1d4fbf;
-  --away: #c2410c;
-  --away-bg: #fff4ee;
-  --away-line: #f3c4ab;
-  --away-text: #9a3412;
-  --away-slot: #fde8dd;
+  --panel2: #eef3f7;
+  --line: #dce4ec;
+  --text: #2e4057;
+  --muted: #5d737e;
+  --accent: #4a6fa5;
+  --accent-soft: #b8d0eb;
+  --accent-mid: #91b7c7;
+  --accent-line: #7ba7bc;
+  --accent-text: #34558a;
+  --away: #a8432a;
+  --away-bg: #fbefea;
+  --away-line: #ebc3b6;
+  --away-text: #8c3520;
+  --away-slot: #f6ddd3;
   --todo: #8a5a00;
-  --danger: #b91c1c;
+  --todo-bg: #fdf3dc;
+  --danger: #b42318;
+  --danger-line: #f1c4c0;
+  --danger-bg: #fdf0ef;
   --radius: 20px;
-  --shadow: 0 1px 2px rgba(20, 24, 31, .06);
+  --shadow: 0 1px 2px rgba(46, 64, 87, .08);
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -71,9 +77,9 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 16px; }
   padding: 9px 14px; min-height: 40px; font-weight: 600;
 }
 .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-.btn.danger { color: var(--danger); border-color: #f1c4c4; }
+.btn.danger { color: var(--danger); border-color: var(--danger-line); }
 .btn.small { padding: 5px 12px; min-height: 36px; font-size: 13px; border-radius: 18px; }
-.btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+.btn.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-text); }
 .btn.awaybtn { border-color: var(--away-line); color: var(--away-text); }
 .btn.awayon { border-color: var(--away); background: var(--away); color: #fff; }
 /* Quiet text button for resets like Clear: set apart, less weight than the main actions. */
@@ -108,7 +114,7 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 16px; }
 /* Status next to the date (My times): plain coloured text. Elsewhere a small pill. */
 .badge { font-size: 13px; padding: 3px 10px; border-radius: 12px; background: var(--panel2); color: var(--muted); font-weight: 600; }
 .badge.ok { background: var(--accent-soft); color: var(--accent-text); }
-.badge.todo { background: #fdf1d6; color: var(--todo); }
+.badge.todo { background: var(--todo-bg); color: var(--todo); }
 .badge.away { background: var(--away); color: #fff; }
 .dayinfo .badge { padding: 0; background: none; border-radius: 0; }
 .dayinfo .badge.ok { color: var(--accent-text); }
@@ -118,8 +124,8 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 16px; }
 
 .card.away { background: var(--away-bg); box-shadow: 0 0 0 1px var(--away-line); }
 .card.away.today { box-shadow: 0 0 0 2px var(--accent); }
-.card.away .slot { background: var(--away-slot); border-color: var(--away-slot); color: #8a3f20; }
-.card.away .slot .c { color: #8a3f20; }
+.card.away .slot { background: var(--away-slot); border-color: var(--away-slot); color: var(--away-text); }
+.card.away .slot .c { color: var(--away-text); }
 .awaynote { color: var(--away-text); font-size: 14px; margin: -4px 0 12px; overflow-wrap: anywhere; }
 .awayform { margin: -4px 0 12px; }
 .awayform label { margin-top: 0; }
@@ -134,7 +140,7 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 16px; }
 }
 .help .hint { margin: 4px 0 0; }
 .risky { margin-top: 2px; }
-.risky[open] { padding: 10px 12px; border-radius: 14px; background: #fdf3f3; }
+.risky[open] { padding: 10px 12px; border-radius: 14px; background: var(--danger-bg); }
 .risky[open] summary { padding-top: 0; color: var(--danger); }
 .risky .hint { margin: 2px 0 8px; }
 
@@ -146,10 +152,10 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 16px; }
 }
 .heat .cell .n { font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
 .heat .cell .t { font-size: 11px; color: var(--muted); }
-.heat .cell:not(.l1):not(.l2):not(.l3) .n { color: #6b7280; }
-.heat .cell.l1 { background: var(--panel2); border-color: var(--panel2); }
-.heat .cell.l2 { background: var(--accent-soft); border-color: var(--accent-soft); }
-.heat .cell.l2 .t { color: #3b4a63; }
+.heat .cell:not(.l1):not(.l2):not(.l3) .n { color: var(--muted); }
+.heat .cell.l1 { background: var(--accent-soft); border-color: var(--accent-soft); }
+.heat .cell.l2 { background: var(--accent-mid); border-color: var(--accent-mid); }
+.heat .cell.l1 .t, .heat .cell.l2 .t { color: var(--text); }
 .heat .cell.l3 { background: var(--accent); border-color: var(--accent); color: #fff; }
 .heat .cell.l3 .t { color: #fff; }
 .heat .cell.sel { box-shadow: 0 0 0 3px var(--text); }
@@ -178,7 +184,7 @@ h2:first-child { margin-top: 4px; }
 .member .nm .discord, .member .nm .dlogin { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
 .member .nm .discord.missing { font-style: italic; }
 .linkbox {
-  background: #f8fafc; border: 1px dashed var(--accent); border-radius: 14px; padding: 12px; margin-top: 8px;
+  background: var(--panel2); border: 1px dashed var(--accent); border-radius: 14px; padding: 12px; margin-top: 8px;
   font-size: 13px; overflow-wrap: anywhere;
 }
 .linkhint { color: var(--muted); margin-bottom: 6px; overflow-wrap: break-word; }
@@ -188,7 +194,7 @@ h2:first-child { margin-top: 4px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { border: 1px solid var(--line); background: var(--panel); border-radius: 99px; padding: 6px 12px; font-size: 13px; }
 .chip.on { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 700; }
-pre.code { background: #f8fafc; border: 1px solid var(--line); border-radius: 12px; padding: 10px; overflow-x: auto; font-size: 12px; }
+pre.code { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px; overflow-x: auto; font-size: 12px; }
 .namebox input { margin-bottom: 8px; }
 .btn.armed { background: var(--danger); border-color: var(--danger); color: #fff; }
 
