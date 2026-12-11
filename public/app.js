@@ -668,20 +668,33 @@ async function adminView() {
   const refresh = async () => { await loadSeasons(true); render(); };
   const run = (fn) => async (e) => { e?.preventDefault?.(); try { await fn(e); } catch (err) { toast(err.message, true); } };
 
-  // Team settings
-  const tName = h('input', { type: 'text', value: S.team.name, maxlength: 32 });
-  const tMin = h('input', { type: 'number', min: 1, max: 20, value: S.team.min_players });
-  const tTz = h('input', { type: 'text', value: S.team.timezone });
-  wrap.append(h('h2', { text: 'Team' }), h('form', { class: 'card', onsubmit: run(async () => {
-    const r = await api('PATCH', '/api/admin/team', { name: tName.value, min_players: Number(tMin.value), timezone: tTz.value });
-    S.team = r.team; $('teamName').textContent = S.team.name; toast('Team saved ✓');
-  }) },
-    h('label', { text: 'Team name' }), tName,
-    h('div', { class: 'grid2' },
-      h('div', {}, h('label', { text: 'Players needed' }), tMin),
-      h('div', {}, h('label', { text: 'Time zone' }), tTz)),
-    h('div', { class: 'row' }, h('span', { class: 'spacer' }), h('button', { class: 'btn primary', type: 'submit' }, 'Save')),
-  ));
+  // Team settings: rarely changed, so shown as a short summary with an Edit button.
+  const teamSlot = h('div');
+  const teamSummary = () => h('div', { class: 'card teamsummary' },
+    h('div', { class: 'info' },
+      h('div', { class: 'title', text: S.team.name }),
+      h('div', { class: 'who', text: `${S.team.min_players} players per match · ${S.team.timezone}` })),
+    h('button', { class: 'btn small', onclick: () => teamSlot.replaceChildren(teamForm()) }, 'Edit'));
+  const teamForm = () => {
+    const tName = h('input', { type: 'text', id: 'team-name', value: S.team.name, maxlength: 32 });
+    const tMin = h('input', { type: 'number', id: 'team-min', min: 1, max: 20, value: S.team.min_players });
+    const tTz = h('input', { type: 'text', id: 'team-tz', value: S.team.timezone });
+    return h('form', { class: 'card', onsubmit: run(async () => {
+      const r = await api('PATCH', '/api/admin/team', { name: tName.value, min_players: Number(tMin.value), timezone: tTz.value });
+      S.team = r.team; $('teamName').textContent = S.team.name; toast('Team saved ✓');
+      teamSlot.replaceChildren(teamSummary());
+    }) },
+      h('label', { for: 'team-name', text: 'Team name' }), tName,
+      h('label', { for: 'team-min', text: 'Players needed for a match' }), tMin,
+      h('p', { class: 'hint formhint', text: 'A start time counts as playable when this many players are available.' }),
+      h('label', { for: 'team-tz', text: 'Time zone' }), tTz,
+      h('div', { class: 'row formactions' }, h('span', { class: 'spacer' }),
+        h('button', { class: 'btn', type: 'button', onclick: () => teamSlot.replaceChildren(teamSummary()) }, 'Cancel'),
+        h('button', { class: 'btn primary', type: 'submit' }, 'Save')),
+    );
+  };
+  teamSlot.append(teamSummary());
+  wrap.append(h('h2', { text: 'Team' }), teamSlot);
 
   // Members
   const newName = h('input', { type: 'text', placeholder: 'Nickname', maxlength: 32, required: true });
