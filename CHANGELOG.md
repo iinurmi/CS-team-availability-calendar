@@ -12,6 +12,8 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+## [0.11.1] – 2026-12-11
+
 ### Changed
 - **Admin: team settings are folded away.** The Team section shows a one-line summary (team name, players per match, time zone) with an **Edit** button. The form only opens when you need it, with **Save** and **Cancel**.
 - **Clearer wording:** "Players needed" is now **Players needed for a match**, with a line under it: "A start time counts as playable when this many players are available."
