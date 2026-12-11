@@ -12,6 +12,8 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+## [0.11.3] – 2026-12-11
+
 ### Changed
 - **Day buttons show what they do.** **Away** is now orange even before you tap it, so you can tell it marks the whole day. **Clear** is quieter grey text, set a little apart, because it wipes the day. **From–to** is unchanged.
 - **Times you didn't pick look tappable.** On a day you've answered, the times you didn't pick are now white with grey text, instead of grey boxes that looked switched off.
