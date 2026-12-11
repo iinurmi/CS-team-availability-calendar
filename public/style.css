@@ -122,6 +122,18 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 16px; }
 .awayform .row { margin-top: 8px; }
 .awaynames b { color: var(--away-text); }
 
+/* Folded sections: "How it works" on My times, "More actions" per member in Admin */
+.help, .risky { flex-basis: 100%; }
+.help { margin: 0 0 12px; }
+.help summary, .risky summary {
+  cursor: pointer; width: fit-content; padding: 6px 0; font-size: 14px; font-weight: 600; color: var(--accent-text);
+}
+.help .hint { margin: 4px 0 0; }
+.risky { margin-top: 2px; }
+.risky[open] { padding: 10px 12px; border-radius: 14px; background: #fdf3f3; }
+.risky[open] summary { padding-top: 0; color: var(--danger); }
+.risky .hint { margin: 2px 0 8px; }
+
 /* Team grid */
 .heat { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .heat .cell {

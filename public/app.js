@@ -9,7 +9,7 @@ const S = {
   me: null, team: null, today: null,
   seasons: [], seasonId: null, weekStart: null,
   tab: 'my', editMemberId: null, members: [],
-  myDays: {}, myAway: {}, awayEdit: null, overview: null, pick: new Map(), openCell: null,
+  myDays: {}, myAway: {}, overview: null, pick: new Map(), openCell: null,
 };
 
 // ---------- tiny helpers ----------
@@ -312,11 +312,17 @@ function dayState(date) {
   return { kind: contiguous ? 'range' : 'custom', yes };
 }
 
+// Saves from My times go out one at a time, in order (e.g. a note saved on leaving the field, then a tapped time).
+let putQueue = Promise.resolve();
+const putMy = (body) => (putQueue = putQueue.catch(() => {}).then(() => api('PUT', '/api/my', body)));
+
 async function saveDays(days) {
   const prev = structuredClone(S.myDays);
   const prevAway = structuredClone(S.myAway);
   const s = season();
   for (const { date, available, away, note } of days) {
+    clearTimeout(noteTimers.get(date));
+    noteTimers.delete(date);
     delete S.myAway[date];
     if (away) {
       delete S.myDays[date];
@@ -328,7 +334,7 @@ async function saveDays(days) {
   try {
     const body = { days };
     if (S.editMemberId) body.member_id = S.editMemberId;
-    await api('PUT', '/api/my', body);
+    await putMy(body);
     toast('Saved ✓');
     S.overview = await api('GET', `/api/overview?season=${s.id}&from=${S.weekStart}&to=${addDays(S.weekStart, 6)}`);
     if (S.tab === 'my') $('main').replaceChildren(myView());
@@ -356,7 +362,9 @@ function myView() {
   }
 
   wrap.append(weekNav());
-  wrap.append(h('p', { class: 'hint', text: 'Tap the earliest start time that works. Later times fill in. Use “From–to” to pick a first and last time. Can’t play a day? Tap Away. Numbers show players available.' }));
+  // Help text, closed by default so the week stays at the top. The browser opens and closes <details> itself.
+  wrap.append(h('details', { class: 'help' }, h('summary', { text: 'How it works' }),
+    h('p', { class: 'hint', text: 'Tap the earliest start time that works. Later times fill in. Use “From–to” to pick a first and last time. Can’t play a day? Tap Away, and add a note if you like. Numbers show players available.' })));
 
   const upcoming = dates.filter((d) => d >= S.today);
   // Away days are deliberate one-offs: "copy" and "rest of week" leave them alone.
@@ -392,7 +400,7 @@ function myView() {
     const tools = editable ? h('div', { class: 'tools' },
       h('button', { class: 'btn small' + (picking ? ' on' : ''), 'aria-pressed': picking ? 'true' : 'false', onclick: () => { picking ? S.pick.delete(date) : S.pick.set(date, null); $('main').replaceChildren(myView()); } }, 'From–to'),
       // Away = can't play this day (the note is optional). Clear only shows when the day has an answer.
-      h('button', { class: 'btn small' + (st.kind === 'away' ? ' awayon' : ''), 'aria-label': `Away on ${date}`, 'aria-pressed': st.kind === 'away' ? 'true' : 'false', onclick: () => { S.awayEdit = S.awayEdit === date ? null : date; $('main').replaceChildren(myView()); } }, 'Away'),
+      h('button', { class: 'btn small' + (st.kind === 'away' ? ' awayon' : ''), 'aria-label': `Away on ${date}`, 'aria-pressed': st.kind === 'away' ? 'true' : 'false', onclick: () => saveDays([st.kind === 'away' ? { date, available: null } : { date, away: true }]) }, 'Away'),
       st.kind !== 'none' && h('button', { class: 'btn small', 'aria-label': `Clear ${date}`, onclick: () => saveDays([{ date, available: null }]) }, 'Clear'),
     ) : null;
 
@@ -425,8 +433,9 @@ function myView() {
 
     wrap.append(h('div', { class: 'card' + (date < S.today ? ' past' : '') + (date === S.today ? ' today' : '') + (st.kind === 'away' ? ' away' : '') },
       h('div', { class: 'dayhead' }, h('div', { class: 'dayinfo' }, h('span', { class: 'd', text: `${WD[isoWd(date)]} ${fmt(date)}` }), status), tools),
-      st.kind === 'away' && S.awayEdit !== date && h('div', { class: 'awaynote', text: st.note ? `Away: ${st.note}` : 'Can’t play this day. Tap a time if your plans change.' }),
-      editable && S.awayEdit === date && awayForm(date, st),
+      st.kind === 'away' && (editable
+        ? awayNoteField(date, st.note)
+        : h('div', { class: 'awaynote', text: st.note ? `Away: ${st.note}` : 'Can’t play this day.' })),
       picking && editable && h('div', { class: 'pickhint', role: 'status', text: rangeStart === null
         ? 'Tap the first time you can start.'
         : `From ${rangeStart}. Now tap the last time you can start (same time again = only ${rangeStart}).` }),
@@ -437,20 +446,33 @@ function myView() {
   return wrap;
 }
 
-// Inline form for marking a whole day as away. The note is optional and only seen by the player and admins.
-function awayForm(date, st) {
-  const note = h('input', { type: 'text', maxlength: 80, value: st.note || '', placeholder: 'e.g. wedding, travelling', autocomplete: 'off', 'aria-label': 'Note (optional)' });
-  const close = () => { S.awayEdit = null; $('main').replaceChildren(myView()); };
-  return h('form', { class: 'awayform', onsubmit: (e) => {
-    e.preventDefault();
-    S.awayEdit = null;
-    const n = note.value.trim();
-    saveDays([n ? { date, away: true, note: n } : { date, away: true }]);
-  } },
-    h('label', { text: 'Note (optional, only you and admins see it)' }), note,
-    h('div', { class: 'row' },
-      h('button', { class: 'btn small primary', type: 'submit' }, st.kind === 'away' ? 'Save' : 'Mark as away'),
-      h('button', { class: 'btn small', type: 'button', onclick: close }, 'Cancel')));
+// Optional note on an away day. Saved by itself shortly after typing stops (and when leaving the field),
+// without redrawing the page, so the keyboard stays open.
+const noteTimers = new Map();
+function awayNoteField(date, note) {
+  const id = `awaynote-${date}`;
+  const input = h('input', { type: 'text', id, maxlength: 80, value: note || '', placeholder: 'e.g. wedding, travelling', autocomplete: 'off' });
+  let saved = note || '';
+  const save = async () => {
+    clearTimeout(noteTimers.get(date));
+    noteTimers.delete(date);
+    const n = input.value.trim();
+    if (n === saved || !S.myAway[date]) return; // unchanged, or the day is no longer away
+    saved = n;
+    S.myAway[date] = { note: n || null };
+    try {
+      const body = { days: [n ? { date, away: true, note: n } : { date, away: true }] };
+      if (S.editMemberId) body.member_id = S.editMemberId;
+      await putMy(body);
+      toast('Note saved ✓');
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+  input.addEventListener('input', () => { clearTimeout(noteTimers.get(date)); noteTimers.set(date, setTimeout(save, 800)); });
+  input.addEventListener('blur', save);
+  return h('div', { class: 'awayform' },
+    h('label', { for: id, text: 'Note (optional, only you and admins see it)' }), input);
 }
 
 // ---------- Team ----------
@@ -679,16 +701,7 @@ async function adminView() {
           h('span', { class: 'discord' + (m.discord_username ? '' : ' missing'), text: m.discord_username ? `@${m.discord_username}` : 'no Discord username' }),
           m.discord_connected ? h('span', { class: 'dlogin', text: 'Discord login connected' }) : null,
           inviteOpen ? h('span', { class: 'dlogin', text: `Discord invite open until ${dayMonth(m.invite_expires)}` }) : null),
-        discordLogin && m.active ? confirmButton(m.discord_connected ? 'New invite' : 'Discord invite', 'Make invite?', 'btn small', run(async () => {
-          const r = await api('POST', `/api/admin/members/${m.id}/invite`);
-          inviteBox(m.name, r.invite, r.invite_expires, slot);
-        })) : null,
-        m.discord_connected ? confirmButton('Disconnect Discord', 'Disconnect?', 'btn small', run(async () => {
-          await api('DELETE', `/api/admin/members/${m.id}/discord`); render();
-        })) : null,
-        m.has_password ?confirmButton('Password off', 'Turn off password?', 'btn small', run(async () => {
-          await api('PATCH', `/api/admin/members/${m.id}`, { password_off: true }); render();
-        })) : null,
+        // Everyday actions first. Ones that log someone out or change their access sit under "More actions".
         h('button', { class: 'btn small', onclick: () => {
           if (slot.firstChild?.classList?.contains('namebox')) return slot.replaceChildren();
           slot.replaceChildren(nameForm(m, '', async (change) => {
@@ -703,21 +716,38 @@ async function adminView() {
           if (r.link) linkBox(m.name, r.link, slot);
           else slot.replaceChildren(h('div', { class: 'linkbox' }, h('div', { class: 'linkhint', text: `${m.name}'s link was created before links could be shown again. Use "New link" to make one (this logs them out everywhere).` })));
         }) }, 'Show link'),
-        m.active && confirmButton('New link', 'Old link stops working. Sure?', 'btn small', run(async () => {
-          const r = await api('POST', `/api/admin/members/${m.id}/link`); linkBox(m.name, r.link, slot);
-        })),
-        m.role === 'admin'
-          // Taking away admin rights also removes their admin password, so ask first.
-          ? confirmButton('Make player', m.id === S.me.id ? 'Remove YOUR admin?' : 'Remove admin?', 'btn small', run(async () => {
-            await api('PATCH', `/api/admin/members/${m.id}`, { role: 'player' });
-            if (m.id === S.me.id) return location.replace(location.pathname); // you are no longer an admin
-            render();
-          }))
-          : h('button', { class: 'btn small', onclick: run(async () => { await api('PATCH', `/api/admin/members/${m.id}`, { role: 'admin' }); render(); }) }, 'Make admin'),
-        h('button', { class: 'btn small', onclick: run(async () => { await api('PATCH', `/api/admin/members/${m.id}`, { active: !m.active }); S.members = []; render(); }) }, m.active ? 'Deactivate' : 'Activate'),
-        !m.active && confirmButton('Delete', 'Delete forever?', 'btn small danger', run(async () => {
-          await api('DELETE', `/api/admin/members/${m.id}`); render();
-        })),
+        discordLogin && m.active ? confirmButton(m.discord_connected ? 'New invite' : 'Discord invite', 'Make invite?', 'btn small', run(async () => {
+          const r = await api('POST', `/api/admin/members/${m.id}/invite`);
+          inviteBox(m.name, r.invite, r.invite_expires, slot);
+        })) : null,
+        !m.active && h('button', { class: 'btn small', onclick: run(async () => { await api('PATCH', `/api/admin/members/${m.id}`, { active: true }); S.members = []; render(); }) }, 'Activate'),
+        h('details', { class: 'risky' }, h('summary', { text: 'More actions' }),
+          h('p', { class: 'hint', text: 'These can log someone out or change what they can do.' }),
+          h('div', { class: 'row' },
+            m.role === 'admin'
+              // Taking away admin rights also removes their admin password, so ask first.
+              ? confirmButton('Make player', m.id === S.me.id ? 'Remove YOUR admin?' : 'Remove admin?', 'btn small', run(async () => {
+                await api('PATCH', `/api/admin/members/${m.id}`, { role: 'player' });
+                if (m.id === S.me.id) return location.replace(location.pathname); // you are no longer an admin
+                render();
+              }))
+              : h('button', { class: 'btn small', onclick: run(async () => { await api('PATCH', `/api/admin/members/${m.id}`, { role: 'admin' }); render(); }) }, 'Make admin'),
+            m.has_password ?confirmButton('Password off', 'Turn off password?', 'btn small', run(async () => {
+              await api('PATCH', `/api/admin/members/${m.id}`, { password_off: true }); render();
+            })) : null,
+            m.discord_connected ? confirmButton('Disconnect Discord', 'Disconnect?', 'btn small danger', run(async () => {
+              await api('DELETE', `/api/admin/members/${m.id}/discord`); render();
+            })) : null,
+            m.active && confirmButton('New link', 'Old link stops working. Sure?', 'btn small danger', run(async () => {
+              const r = await api('POST', `/api/admin/members/${m.id}/link`); linkBox(m.name, r.link, slot);
+            })),
+            m.active && confirmButton('Deactivate', 'Log them out?', 'btn small danger', run(async () => {
+              await api('PATCH', `/api/admin/members/${m.id}`, { active: false }); S.members = []; render();
+            })),
+            !m.active && confirmButton('Delete', 'Delete forever?', 'btn small danger', run(async () => {
+              await api('DELETE', `/api/admin/members/${m.id}`); render();
+            }))),
+        ),
         slot,
       );
     }),

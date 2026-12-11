@@ -12,6 +12,11 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+### Changed
+- **Away is now one tap.** Tap **Away** and the day is marked straight away, with no "Mark as away" or "Cancel". A note box appears under it: type a note if you like, and it saves by itself. Tap **Away** again to undo it. Tapping a time (or using From–to) also switches the day back and closes the note.
+- **The help text on My times is folded away** under **How it works**, so the week starts higher on the screen.
+- **Admin: risky member actions are grouped.** Each member shows the everyday actions (**Edit name**, **Show link**, Discord invite). The ones that log someone out or change their access (Make admin/player, Password off, Disconnect Discord, New link, Deactivate, Delete) are under **More actions**, in red. **Deactivate** now asks for a second tap like the others.
+
 ## [0.10.0] – 2026-12-10
 
 ### Changed
