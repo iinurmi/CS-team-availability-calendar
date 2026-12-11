@@ -243,3 +243,4 @@ a.btn.primary { color: #fff; }
 .teamsummary .who { font-size: 14px; }
 .formhint { margin: 6px 0 4px; }
 .formactions { margin-top: 12px; }
+.addmember { padding-top: 12px; border-top: 1px solid var(--line); }

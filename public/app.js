@@ -697,8 +697,28 @@ async function adminView() {
   wrap.append(h('h2', { text: 'Team' }), teamSlot);
 
   // Members
-  const newName = h('input', { type: 'text', placeholder: 'Nickname', maxlength: 32, required: true });
-  const newRole = h('select', {}, h('option', { value: 'player' }, 'Player'), h('option', { value: 'admin' }, 'Admin'));
+  // "Add new player" opens the form only when needed.
+  const addSlot = h('div', { class: 'addmember' });
+  const addButton = () => h('button', { class: 'btn small', type: 'button', onclick: () => {
+    addSlot.replaceChildren(addForm());
+    addSlot.querySelector('input')?.focus();
+  } }, 'Add new player');
+  const addForm = () => {
+    const newName = h('input', { type: 'text', id: 'new-member-name', maxlength: 32, required: true, autocomplete: 'off' });
+    const newRole = h('select', { id: 'new-member-role' }, h('option', { value: 'player' }, 'Player'), h('option', { value: 'admin' }, 'Admin'));
+    return h('form', { onsubmit: run(async () => {
+      const r = await api('POST', '/api/admin/members', { name: newName.value, role: newRole.value });
+      S.members = [];
+      S.pendingLink = { id: r.member.id, link: r.link, invite: r.invite, invite_expires: r.invite_expires };
+      await render();
+    }) },
+      h('label', { for: 'new-member-name', text: 'Nickname' }), newName,
+      h('label', { for: 'new-member-role', text: 'Role' }), newRole,
+      h('div', { class: 'row formactions' }, h('span', { class: 'spacer' }),
+        h('button', { class: 'btn', type: 'button', onclick: () => addSlot.replaceChildren(addButton()) }, 'Cancel'),
+        h('button', { class: 'btn primary', type: 'submit' }, 'Add')));
+  };
+  addSlot.append(addButton());
   const pending = S.pendingLink;
   S.pendingLink = null;
   const afterRender = [];
@@ -764,12 +784,7 @@ async function adminView() {
         slot,
       );
     }),
-    h('form', { class: 'row', onsubmit: run(async () => {
-      const r = await api('POST', '/api/admin/members', { name: newName.value, role: newRole.value });
-      S.members = [];
-      S.pendingLink = { id: r.member.id, link: r.link, invite: r.invite, invite_expires: r.invite_expires };
-      await render();
-    }) }, h('div', { class: 'spacer' }, newName), newRole, h('button', { class: 'btn primary', type: 'submit' }, 'Add')),
+    addSlot,
   );
   wrap.append(h('h2', { text: 'Members' }), h('p', { class: 'hint', text: 'Deactivated members are hidden from the calendar and cannot log in. Their history is kept until you delete them.' }), memberCard);
   setTimeout(() => afterRender.forEach((f) => f()), 0);
