@@ -70,6 +70,8 @@ Always include a backup and update server:
 cd /opt/calendar && docker compose exec -T app node --disable-warning=ExperimentalWarning src/cli.js backup && git pull && docker compose up -d --build && docker compose ps
 ```
 
+HTTPS comes from the shared Caddy in `/opt/caddy` ([server-caddy](https://github.com/iinurmi/server-caddy), decision 0015). A calendar update doesn't touch it, so there's no Caddy step. Caddy itself is updated separately, only when the server-caddy repo changes: `cd /opt/caddy && git pull && docker compose up -d`.
+
 Then:
 - List every **⚠️ Deploy:** item from this version's changelog as an extra step, e.g. a new `.env` setting or sending new login links.
 - If this release added a database migration, say so explicitly: it runs automatically on start, and the backup above is the way back.
@@ -81,6 +83,8 @@ Then:
   git checkout <previous-commit>
   docker compose up -d --build
   ```
+
+  Never roll back to **v0.12.0 or older** this way: those versions have their own Caddy, which clashes with the shared one in `/opt/caddy` (ports 80/443). For that, use "Undo" under "Moving from the built-in Caddy" in `docs/SELF-HOSTING.md`.
 
   Only if the database is broken, restore the backup:
 

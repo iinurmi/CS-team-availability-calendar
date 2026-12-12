@@ -237,7 +237,55 @@ cd /opt/calendar && docker compose exec -T app node --disable-warning=Experiment
 
 Logins and data are kept. Database changes in new versions run automatically. Check [CHANGELOG.md](../CHANGELOG.md) for steps marked **⚠️ Deploy**.
 
-> **Updating from v0.12 or older?** Don't use the command above for that update. Up to v0.12 the calendar had its own Caddy; from v0.13 it uses the shared [server-caddy](https://github.com/iinurmi/server-caddy). Follow "Moving from the calendar's built-in Caddy" in its README instead. It takes about 30 seconds of downtime and keeps your HTTPS certificates.
+> **Updating from v0.12 or older?** Don't use the command above for that update. Up to v0.12 the calendar had its own Caddy; from v0.13 it uses the shared [server-caddy](https://github.com/iinurmi/server-caddy). Follow [Moving from the built-in Caddy](#moving-from-the-built-in-caddy-v012-or-older) below instead. It takes about 30 seconds of downtime and keeps your HTTPS certificates.
+
+## Moving from the built-in Caddy (v0.12 or older)
+
+Up to v0.12, the calendar had Caddy inside it (`/opt/calendar`). From v0.13 it uses the shared [server-caddy](https://github.com/iinurmi/server-caddy) in `/opt/caddy`. Do this move once, instead of the normal update. It takes about 20–30 seconds of downtime, keeps the HTTPS certificates, and can be undone.
+
+**1. Preparation** (no downtime, any time before step 2):
+
+```bash
+docker volume ls | grep caddy
+```
+
+You should see `calendar_caddy_data`. If the name is different, use your name in the commands below.
+
+```bash
+git clone https://github.com/iinurmi/server-caddy.git /opt/caddy && cd /opt/caddy && grep '^DOMAIN=' /opt/calendar/.env > .env && cat .env && docker compose pull && docker compose create
+```
+
+It should print your domain, e.g. `DOMAIN=example.fi`. Now copy the certificates (the old copy stays, for undoing):
+
+```bash
+docker run --rm -v calendar_caddy_data:/from:ro -v shared_caddy_data:/to alpine cp -a /from/. /to/ && docker run --rm -v shared_caddy_data:/d alpine find /d -name "*.crt"
+```
+
+You should see a `.crt` file with your domain in its path.
+
+**2. The switch.** This backs up the calendar and updates it. It builds the new version while the old one still runs, adds the calendar's route file, and then swaps the old Caddy for this one:
+
+```bash
+cd /opt/calendar && docker compose exec -T app node --disable-warning=ExperimentalWarning src/cli.js backup && git pull && docker compose build && printf 'handle {\n\treverse_proxy calendar:3000\n}\n' > /opt/caddy-apps/calendar.caddy && docker compose up -d --remove-orphans && cd /opt/caddy && docker compose up -d && sleep 10 && docker compose ps && docker compose logs --tail 20
+```
+
+If a part fails, the rest doesn't run. If it stopped **before** `docker compose up`, the old setup is still running: run `rm /opt/caddy-apps/calendar.caddy` and look at the error.
+
+**3. Check** on your phone: the calendar and any other apps on the server open normally, with the padlock.
+
+**Undo** (puts back calendar v0.12.0 with its own Caddy and the old certificates, about 1 minute):
+
+```bash
+cd /opt/caddy && docker compose down && rm -f /opt/caddy-apps/calendar.caddy && cd /opt/calendar && git checkout v0.12.0 && docker compose up -d --build --remove-orphans
+```
+
+The calendar folder then stays on v0.12.0. Before the next normal update, run `cd /opt/calendar && git checkout main`.
+
+**4. Clean up** a week later, when all is well:
+
+```bash
+docker volume rm calendar_caddy_data calendar_caddy_config
+```
 
 ## Other apps on the same domain (optional)
 

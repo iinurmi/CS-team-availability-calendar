@@ -14,5 +14,5 @@ Since 0012 the calendar's Caddy was the front door for every app on the server (
 ## Consequences
 - Calendar updates no longer touch HTTPS or other apps. Adding an app is a route file plus a Caddy reload in `/opt/caddy`.
 - Setting up the calendar on a new server is one extra step (clone server-caddy and set `DOMAIN`), also for people running the calendar on its own.
-- Updating from v0.12 or older is a one-time move with ~30 s downtime (server-caddy README, "Moving from the calendar's built-in Caddy"). A plain `git pull && docker compose up -d` would leave the domain without HTTPS until server-caddy is started.
+- Updating from v0.12 or older is a one-time move with ~30 s downtime ("Moving from the built-in Caddy" in `docs/SELF-HOSTING.md`). A plain `git pull && docker compose up -d` would leave the domain without HTTPS until server-caddy is started.
 - The same-origin risk from 0012 is unchanged: only host trusted apps on the same domain, or give each app its own subdomain.
