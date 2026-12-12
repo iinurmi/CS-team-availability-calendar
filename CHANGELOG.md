@@ -12,6 +12,8 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+## [0.18.0] – 2026-12-12
+
 ### Added
 - Admin: "Add booking" in the Matches section, for a match agreed somewhere else (e.g. in Discord). Pick the opponent, date and any start time, e.g. 20:15. It shows as booked everywhere, like an accepted request.
 
