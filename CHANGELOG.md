@@ -12,6 +12,9 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+### Changed
+- Team view: on a day with a booked match, the booked time is the strong green with an outline and bold time, and the other playable times turn light green. The day tag says "Match 20:30" instead of "Playable". Replaces the dark tile that looked like "not available".
+
 ## [0.18.0] – 2026-12-12
 
 ### Added

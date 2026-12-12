@@ -505,8 +505,9 @@ function teamView() {
   }
 
   for (const day of ov.days) {
-    const grid = h('div', { class: 'heat' });
     const bookedAt = new Map((ov.requests || []).filter((r) => r.date === day.date && r.status === 'accepted').map((r) => [r.time, r.team_name]));
+    // On a day with a booked match, the booked time is the strong green and other playable times turn light.
+    const grid = h('div', { class: 'heat' + (day.slots.some((s) => bookedAt.has(s.time)) ? ' hasbooked' : '') });
     for (const slot of day.slots) {
       const lvl = slot.count >= min ? 'l3' : slot.count >= min - 1 ? 'l2' : slot.count > 0 ? 'l1' : '';
       const key = `${day.date}|${slot.time}`;
@@ -531,7 +532,8 @@ function teamView() {
     wrap.append(h('div', { class: 'card' + (day.date < S.today ? ' past' : '') + (day.date === S.today ? ' today' : '') },
       h('div', { class: 'dayhead' },
         h('span', { class: 'd', text: `${WD_LONG[day.weekday]} ${fmt(day.date)}` }),
-        day.slots.some((x) => x.enough) ? h('span', { class: 'badge ok playable', text: 'Playable' }) : null,
+        bookedAt.size ? h('span', { class: 'badge playable booked', text: `Match ${[...bookedAt.keys()].sort().join(', ')}` })
+          : day.slots.some((x) => x.enough) ? h('span', { class: 'badge ok playable', text: 'Playable' }) : null,
       ),
       grid, details,
     ));
