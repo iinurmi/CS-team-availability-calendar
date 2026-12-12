@@ -43,13 +43,13 @@ The full grid for the active season: the one an admin made active, otherwise the
 
 ## Public availability: `GET /api/public/<token>`
 
-No API key needed: the token from the admin's **Public availability link** (`.../p/<token>`) is the access. It returns only the start times with enough players in the week shown (no names or counts). Past days are left out. A wrong or turned-off token returns `404`.
+No API key needed: the token from the admin's **Public availability link** (`.../p/<token>`) is the access. It returns only the start times with enough players in the week shown (no names or counts). Days that have passed are included with `"past": true` and no times, so the week can be shown in full. Only game days of a season are listed. A wrong or turned-off token returns `404`.
 
 ```json
 {
   "team": { "name": "Our team", "timezone": "Europe/Helsinki" },
   "today": "2026-12-03", "week_start": "2026-11-30", "week_end": "2026-12-06",
-  "days": [ { "date": "2026-12-03", "weekday": 4, "times": ["20:00", "20:30"] }, { "date": "2026-12-04", "weekday": 5, "times": [] } ]
+  "days": [ { "date": "2026-12-02", "weekday": 3, "past": true, "times": [] }, { "date": "2026-12-03", "weekday": 4, "past": false, "times": ["20:00", "20:30"] }, { "date": "2026-12-04", "weekday": 5, "past": false, "times": [] } ]
 }
 ```
 

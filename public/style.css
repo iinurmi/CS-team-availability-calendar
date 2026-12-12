@@ -281,6 +281,11 @@ a.btn.primary { color: #fff; }
 
 /* Public availability page (/p/<token>) */
 .pubtimes { display: flex; flex-wrap: wrap; gap: 8px; }
+.pubday .dayhead { margin-bottom: 0; }
+.pubday .pubtimes { margin-top: 12px; }
+.pubday .dayhead .s { margin-left: auto; }
+.pubday.quiet { padding-top: 12px; padding-bottom: 12px; box-shadow: none; background: transparent; border: 1px solid var(--line); }
+.pubday.quiet .d { color: var(--muted); font-weight: 600; font-size: 15px; }
 .pubtimes .pill { background: var(--accent); color: #fff; border-radius: 99px; padding: 6px 14px; font-weight: 700; font-size: 15px; }
 
 /* Admin: team settings summary */

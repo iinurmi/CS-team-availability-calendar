@@ -65,7 +65,8 @@ test('public page shows only times with enough players, no names or counts', asy
   assert.equal(r.json.team.name, 'Our team');
   const day = r.json.days.find((d) => d.date === t.today);
   assert.deepEqual(day.times, ['20:00']);
-  assert.ok(r.json.days.every((d) => d.date >= t.today), 'past days are left out');
+  assert.ok(r.json.days.every((d) => (d.date < t.today) === d.past), 'past days are marked');
+  assert.ok(r.json.days.filter((d) => d.past).every((d) => d.times.length === 0), 'past days have no times');
   for (const name of ['Alice', 'Bob', 'Boss']) assert.ok(!r.text.includes(name), `${name} leaked`);
   assert.ok(!/count|available|discord|answered/.test(r.text), 'only times are returned');
 

@@ -12,6 +12,10 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+### Changed
+- The public availability link now shows the whole week as a calendar: days that have passed are greyed out as "Past", days with no times yet say so, and days without games say "No games". The line about the time zone is gone.
+- `/api/public/<token>` now also returns days that have passed, marked `"past": true` and without times (see docs/API.md).
+
 ## [0.15.2] – 2026-12-12
 
 ### Changed

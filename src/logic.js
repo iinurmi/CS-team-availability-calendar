@@ -173,10 +173,12 @@ export function publicWeekStart(chosen, today) {
 
 /**
  * The public view of overview days: only the start times with enough players.
- * No names and no counts, so it is safe to show to anyone. Past days are left out.
+ * No names and no counts, so it is safe to show to anyone. Past days stay in (so the page reads as a
+ * whole week) but are marked `past` and have no times.
  */
 export function publicDays(days, today) {
-  return days
-    .filter((d) => d.date >= today)
-    .map((d) => ({ date: d.date, weekday: d.weekday, times: d.slots.filter((s) => s.enough).map((s) => s.time) }));
+  return days.map((d) => {
+    const past = d.date < today;
+    return { date: d.date, weekday: d.weekday, past, times: past ? [] : d.slots.filter((s) => s.enough).map((s) => s.time) };
+  });
 }

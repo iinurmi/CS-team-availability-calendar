@@ -1,5 +1,5 @@
 // Public availability page (opened with a secret share link, no login).
-// Shows only which start times the team can play in one week: no names, no counts.
+// Shows the whole week as a calendar, with only the start times the team can play: no names, no counts.
 // Plain JS, no build step. Data goes into the DOM only via textContent.
 
 const WD_LONG = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -46,23 +46,27 @@ async function load() {
   document.getElementById('teamName').textContent = data.team.name;
   document.title = `${data.team.name} · availability`;
 
+  const byDate = Object.fromEntries(data.days.map((d) => [d.date, d]));
+  const upcoming = data.days.filter((d) => !d.past);
   const wrap = h('div', {},
     h('div', { class: 'weeknav' }, h('div', { class: 'label' },
       `Week ${weekNo(data.week_start)}`,
       h('small', { text: `${fmt(data.week_start)} – ${fmt(data.week_end)}` }))),
-    h('p', { class: 'hint', text: `Times we can start a match (HH:MM, ${data.team.timezone} time).` }),
   );
-  if (!data.days.length) {
-    wrap.append(h('div', { class: 'empty', text: 'No game days left this week.' }));
-  } else if (!data.days.some((d) => d.times.length)) {
-    wrap.append(h('div', { class: 'card', text: 'No available times this week yet.' }));
+  if (upcoming.length && !upcoming.some((d) => d.times.length)) {
+    wrap.append(h('p', { class: 'hint', text: 'No times yet this week. Check back later.' }));
   }
-  for (const day of data.days) {
-    wrap.append(h('div', { class: 'card' + (day.date === data.today ? ' today' : '') },
-      h('div', { class: 'dayhead' }, h('span', { class: 'd', text: `${WD_LONG[day.weekday]} ${fmt(day.date)}` })),
-      day.times.length
-        ? h('div', { class: 'pubtimes' }, day.times.map((t) => h('span', { class: 'pill', text: t })))
-        : h('div', { class: 'names', text: 'No times available' }),
+  // All seven days, so the page reads as a calendar even when there are no times.
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(data.week_start, i);
+    const day = byDate[date];
+    const past = date < data.today;
+    const status = past ? 'Past' : !day ? 'No games' : day.times.length ? '' : 'No times yet';
+    wrap.append(h('div', { class: 'card pubday' + (date === data.today ? ' today' : '') + (past || !day ? ' quiet' : '') },
+      h('div', { class: 'dayhead' },
+        h('span', { class: 'd', text: `${WD_LONG[i + 1]} ${fmt(date)}` }),
+        status ? h('span', { class: 's', text: status }) : null),
+      !past && day && day.times.length ? h('div', { class: 'pubtimes' }, day.times.map((t) => h('span', { class: 'pill', text: t }))) : null,
     ));
   }
   main.replaceChildren(wrap);

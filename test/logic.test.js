@@ -106,7 +106,7 @@ test('public week: admin choice, else this week; past choices fall back', () => 
   assert.equal(publicWeekStart('nope', today), '2026-11-30');
 });
 
-test('public days keep only enough-player times and drop past days and names', () => {
+test('public days keep only enough-player times, mark past days without times, and drop names', () => {
   const days = [
     { date: '2026-12-02', weekday: 3, slots: [{ time: '19:00', count: 5, available: ['A'], enough: true }], answered: ['A'], not_answered: [] },
     { date: '2026-12-03', weekday: 4, slots: [
@@ -114,5 +114,8 @@ test('public days keep only enough-player times and drop past days and names', (
       { time: '19:30', count: 4, available: ['A'], enough: false },
     ], answered: ['A'], not_answered: ['C'] },
   ];
-  assert.deepEqual(publicDays(days, '2026-12-03'), [{ date: '2026-12-03', weekday: 4, times: ['19:00'] }]);
+  assert.deepEqual(publicDays(days, '2026-12-03'), [
+    { date: '2026-12-02', weekday: 3, past: true, times: [] },
+    { date: '2026-12-03', weekday: 4, past: false, times: ['19:00'] },
+  ]);
 });
