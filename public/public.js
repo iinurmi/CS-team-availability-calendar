@@ -53,7 +53,9 @@ async function load() {
       `Week ${weekNo(data.week_start)}`,
       h('small', { text: `${fmt(data.week_start)} – ${fmt(data.week_end)}` }))),
   );
-  if (upcoming.length && !upcoming.some((d) => d.times.length)) {
+  if (upcoming.some((d) => d.times.length)) {
+    wrap.append(h('p', { class: 'hint', text: 'We have a full team at the times below. Each time is when a match can start.' }));
+  } else if (upcoming.length) {
     wrap.append(h('p', { class: 'hint', text: 'No times yet this week. Check back later.' }));
   }
   // All seven days, so the page reads as a calendar even when there are no times.
@@ -61,11 +63,11 @@ async function load() {
     const date = addDays(data.week_start, i);
     const day = byDate[date];
     const past = date < data.today;
-    const status = past ? 'Past' : !day ? 'No games' : day.times.length ? '' : 'No times yet';
+    const status = past ? 'Past' : !day ? 'No games' : day.times.length ? 'Available' : 'No times yet';
     wrap.append(h('div', { class: 'card pubday' + (date === data.today ? ' today' : '') + (past || !day ? ' quiet' : '') },
       h('div', { class: 'dayhead' },
         h('span', { class: 'd', text: `${WD_LONG[i + 1]} ${fmt(date)}` }),
-        status ? h('span', { class: 's', text: status }) : null),
+        h('span', { class: 's' + (status === 'Available' ? ' ok' : ''), text: status })),
       !past && day && day.times.length ? h('div', { class: 'pubtimes' }, day.times.map((t) => h('span', { class: 'pill', text: t }))) : null,
     ));
   }

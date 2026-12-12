@@ -24,6 +24,10 @@
   --danger-line: #f1c4c0;
   --danger-bg: #fdf0ef;
   --away-fill: #a8432a;
+  /* "Enough players" (playable start time): a sea green that sits with the slate blues. White text on it: 5.0 */
+  --ok: #2f7d62;
+  --ok-bg: #dcefe6;
+  --ok-text: #245c47;
   --danger-fill: #b42318;
   --toast-bg: #2e4057;
   --toast-text: #ffffff;
@@ -54,6 +58,8 @@
     --danger: #f28b82;
     --danger-line: #5a2a27;
     --danger-bg: #3a1d1c;
+    --ok-bg: #1f3a30;
+    --ok-text: #8fd3b5;
     --toast-bg: #e3eaf2;
     --toast-text: #141c26;
     --header-bg: rgba(30, 42, 56, .94);
@@ -153,7 +159,7 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 16px; }
 .dayinfo .badge.ok { color: var(--accent-text); }
 .dayinfo .badge.todo { color: var(--todo); }
 .dayinfo .badge.away { color: var(--away-text); }
-.dayhead .badge.playable { margin-left: auto; }
+.dayhead .badge.playable { margin-left: auto; background: var(--ok-bg); color: var(--ok-text); }
 
 .card.away { background: var(--away-bg); box-shadow: 0 0 0 1px var(--away-line); }
 .card.away.today { box-shadow: 0 0 0 2px var(--accent); }
@@ -189,7 +195,7 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 16px; }
 .heat .cell.l1 { background: var(--accent-soft); border-color: var(--accent-soft); }
 .heat .cell.l2 { background: var(--accent-mid); border-color: var(--accent-mid); }
 .heat .cell.l1 .t, .heat .cell.l2 .t { color: var(--text); }
-.heat .cell.l3 { background: var(--accent); border-color: var(--accent); color: #fff; }
+.heat .cell.l3 { background: var(--ok); border-color: var(--ok); color: #fff; }
 .heat .cell.l3 .t { color: #fff; }
 .heat .cell.sel { box-shadow: 0 0 0 3px var(--text); }
 .names { margin-top: 12px; font-size: 14px; color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
@@ -198,7 +204,7 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 16px; }
 
 .best { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .best .pill {
-  flex: none; background: var(--accent); color: #fff; border-radius: 18px; padding: 8px 12px; font-size: 14px;
+  flex: none; background: var(--ok); color: #fff; border-radius: 18px; padding: 8px 12px; font-size: 14px;
 }
 
 /* Forms */
@@ -284,9 +290,10 @@ a.btn.primary { color: #fff; }
 .pubday .dayhead { margin-bottom: 0; }
 .pubday .pubtimes { margin-top: 12px; }
 .pubday .dayhead .s { margin-left: auto; }
+.pubday .dayhead .s.ok { color: var(--ok-text); font-weight: 700; }
 .pubday.quiet { padding-top: 12px; padding-bottom: 12px; box-shadow: none; background: transparent; border: 1px solid var(--line); }
 .pubday.quiet .d { color: var(--muted); font-weight: 600; font-size: 15px; }
-.pubtimes .pill { background: var(--accent); color: #fff; border-radius: 99px; padding: 6px 14px; font-weight: 700; font-size: 15px; }
+.pubtimes .pill { background: var(--ok); color: #fff; border-radius: 99px; padding: 6px 14px; font-weight: 700; font-size: 15px; }
 
 /* Admin: team settings summary */
 .teamsummary { display: flex; align-items: center; gap: 12px; }

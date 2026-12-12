@@ -12,6 +12,10 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+### Changed
+- Start times with enough players are now green instead of blue: on the public link, in the Team view's tiles, the "Slots with 5+ players" list and the "Playable" badge. Your own picked times in My times stay blue.
+- The public link says when there are times ("We have a full team at the times below…") and marks those days "Available".
+
 ## [0.16.0] – 2026-12-12
 
 ### Changed
