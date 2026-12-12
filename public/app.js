@@ -498,16 +498,24 @@ function teamView() {
       none.length ? h('button', { class: 'btn small', onclick: () => copyText(`${weekText} – no times available: ${mentions(none)}`) }, 'Copy') : null));
   }
 
-  const best = ov.best_slots.slice(0, 8);
-  wrap.append(h('h2', { text: best.length ? `Slots with ${min}+ players` : `No slot with ${min}+ players yet this week` }));
+  // Agreed matches come first; days that have one don't list their other playable times up here.
+  const matches = (ov.requests || []).filter((r) => r.status === 'accepted' && r.date).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const matchDays = new Set(matches.map((m) => m.date));
+  if (matches.length) {
+    wrap.append(h('h2', { text: matches.length === 1 ? 'Match this week' : 'Matches this week' }),
+      h('div', { class: 'best' }, matches.map((m) => h('span', { class: 'pill match' }, h('b', { text: `${WD[isoWd(m.date)]} ${fmt(m.date)} ${m.time}` }), ` · vs ${m.team_name}`))));
+  }
+  const best = ov.best_slots.filter((b) => !matchDays.has(b.date)).slice(0, 8);
   if (best.length) {
-    wrap.append(h('div', { class: 'best' }, best.map((b) => h('span', { class: 'pill' }, h('b', { text: `${WD[isoWd(b.date)]} ${fmt(b.date)} ${b.time}` }), ` · ${b.count}`))));
+    wrap.append(h('h2', { text: `Slots with ${min}+ players` }),
+      h('div', { class: 'best' }, best.map((b) => h('span', { class: 'pill' }, h('b', { text: `${WD[isoWd(b.date)]} ${fmt(b.date)} ${b.time}` }), ` · ${b.count}`))));
+  } else if (!matches.length) {
+    wrap.append(h('h2', { text: `No slot with ${min}+ players yet this week` }));
   }
 
   for (const day of ov.days) {
     const bookedAt = new Map((ov.requests || []).filter((r) => r.date === day.date && r.status === 'accepted').map((r) => [r.time, r.team_name]));
-    // On a day with a booked match, the booked time is the strong green and other playable times turn light.
-    const grid = h('div', { class: 'heat' + (day.slots.some((s) => bookedAt.has(s.time)) ? ' hasbooked' : '') });
+    const grid = h('div', { class: 'heat' });
     for (const slot of day.slots) {
       const lvl = slot.count >= min ? 'l3' : slot.count >= min - 1 ? 'l2' : slot.count > 0 ? 'l1' : '';
       const key = `${day.date}|${slot.time}`;
