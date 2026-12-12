@@ -93,6 +93,28 @@ test('accept books the time; cancel frees it; status changes follow the rules', 
   assert.equal((await t.req('GET', '/api/me', { cookie: adminCookie })).json.open_requests, 0);
 });
 
+test('admins can add a booking by hand, at any start time', async () => {
+  const add = (body, cookie = adminCookie) => t.req('POST', '/api/admin/requests', { cookie, body });
+  assert.equal((await add({ team_name: 'Discord Team', date: t.today, time: '20:15' }, aliceCookie)).status, 403);
+  assert.equal((await add({ team_name: 'Discord Team', note: 'no date' })).status, 400); // a booking needs date and time
+  assert.equal((await add({ date: t.today, time: '20:15' })).status, 400); // team name required
+  // an open request for 21:00 gets declined when an admin books 21:00 by hand
+  assert.equal((await send({ team_name: 'Waiting', date: t.today, time: '21:00' })).status, 200);
+  assert.equal((await add({ team_name: 'Discord Team', date: t.today, time: '21:00', note: 'agreed in Discord' })).status, 200);
+  assert.equal((await add({ team_name: 'Someone else', date: t.today, time: '21:00' })).status, 409); // already booked
+  assert.equal((await adminList()).find((x) => x.team_name === 'Waiting').status, 'declined');
+  const manual = (await adminList()).find((x) => x.team_name === 'Discord Team');
+  assert.equal(manual.status, 'accepted');
+  assert.equal(manual.decided_by, 'Boss');
+  // a time that isn't a slot (20:15) is fine too, and shows as booked publicly and in the Team view
+  assert.equal((await add({ team_name: 'Quarter Past', date: t.today, time: '20:15' })).status, 200);
+  const day = await publicDay();
+  assert.deepEqual(day.booked, ['20:15', '21:00']);
+  assert.ok(!day.times.includes('21:00'));
+  const ov = await t.req('GET', `/api/overview?from=${t.today}&to=${t.today}`, { cookie: bobCookie });
+  assert.ok(ov.json.requests.some((x) => x.team_name === 'Quarter Past' && x.status === 'accepted'));
+});
+
 test('turning the public link off stops new requests', async () => {
   const fresh = (await t.req('POST', '/api/admin/public-link', { cookie: adminCookie, body: {} })).json.link.split('/p/')[1];
   assert.equal((await send({ team_name: 'X', note: 'hi' })).status, 404); // old link

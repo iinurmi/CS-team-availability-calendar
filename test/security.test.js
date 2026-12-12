@@ -333,7 +333,8 @@ test('security headers are set', async () => {
 
 // ---- match requests (0016) ----
 test('match request admin endpoints: anonymous 401, player 403, admin ok', async () => {
-  for (const [m, p, body] of [['GET', '/api/admin/requests'], ['PATCH', '/api/admin/requests/1', { status: 'declined' }]]) {
+  const booking = { team_name: 'X', date: future(), time: '20:15' };
+  for (const [m, p, body] of [['GET', '/api/admin/requests'], ['POST', '/api/admin/requests', booking], ['PATCH', '/api/admin/requests/1', { status: 'declined' }]]) {
     assert.equal((await t.req(m, p, { body })).status, 401, `anonymous ${m} ${p}`);
     assert.equal((await t.req(m, p, { cookie: aliceCookie, body })).status, 403, `player ${m} ${p}`);
   }

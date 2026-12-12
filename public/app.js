@@ -506,12 +506,14 @@ function teamView() {
 
   for (const day of ov.days) {
     const grid = h('div', { class: 'heat' });
+    const bookedAt = new Map((ov.requests || []).filter((r) => r.date === day.date && r.status === 'accepted').map((r) => [r.time, r.team_name]));
     for (const slot of day.slots) {
       const lvl = slot.count >= min ? 'l3' : slot.count >= min - 1 ? 'l2' : slot.count > 0 ? 'l1' : '';
       const key = `${day.date}|${slot.time}`;
+      const booked = bookedAt.get(slot.time);
       grid.append(h('button', {
-        class: `cell ${lvl}${S.openCell === key ? ' sel' : ''}`,
-        'aria-label': `${day.date} ${slot.time}: ${slot.count} available`,
+        class: `cell ${lvl}${booked ? ' booked' : ''}${S.openCell === key ? ' sel' : ''}`,
+        'aria-label': `${day.date} ${slot.time}: ${slot.count} available` + (booked ? `, match booked vs ${booked}` : ''),
         onclick: () => { S.openCell = S.openCell === key ? null : key; $('main').replaceChildren(teamView()); },
       }, h('span', { class: 'n', text: slot.count }), h('span', { class: 't', text: slot.time })));
     }
@@ -522,7 +524,7 @@ function teamView() {
         open.count > 0 && h('button', { class: 'btn small', onclick: () => copyText(`${WD[day.weekday]} ${fmt(day.date)} ${open.time} – available (${open.count}): ${mentions(open.available)}`) }, 'Copy names')),
       ...(ov.requests || []).filter((r) => r.date === day.date).map((r) => h('div', { class: 'matchline' + (r.status === 'accepted' ? ' booked' : '') },
         h('b', { text: r.status === 'accepted' ? 'Match booked: ' : 'Match requested: ' }),
-        `${r.time} vs ${r.team_name}` + (r.note ? ` · “${r.note}”` : ''))),
+        `${r.time} vs ${r.team_name}` + (r.status !== 'accepted' && r.note ? ` · “${r.note}”` : ''))),
       day.away?.length > 0 && h('div', { class: 'awaynames' }, h('b', { text: 'Away: ' }), day.away.join(', ')),
       day.not_answered.length > 0 && h('div', {}, h('b', { text: 'Not answered: ' }), day.not_answered.join(', ')),
     );
@@ -712,17 +714,48 @@ function requestRow(r) {
 }
 
 /** "Match requests" at the top of Admin. Hidden when the public link is off and there's nothing to show. */
-async function requestsSection(linkOn) {
+/** "Add booking": for a match agreed somewhere else (e.g. Discord). Any date and start time, e.g. 20:15. */
+function bookingForm(slot) {
+  const button = () => h('button', { class: 'btn small', type: 'button', onclick: () => {
+    slot.replaceChildren(form());
+    slot.querySelector('input')?.focus();
+  } }, 'Add booking');
+  const form = () => {
+    const team = h('input', { type: 'text', id: 'bk-team', maxlength: 40, required: true, autocomplete: 'off' });
+    const date = h('input', { type: 'date', id: 'bk-date', required: true, value: S.today });
+    const time = h('input', { type: 'text', id: 'bk-time', required: true, placeholder: '20:00', maxlength: 5, pattern: '[0-2][0-9]:[0-5][0-9]', autocomplete: 'off' });
+    const note = h('input', { type: 'text', id: 'bk-note', maxlength: 300, autocomplete: 'off' });
+    return h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      try {
+        await api('POST', '/api/admin/requests', { team_name: team.value, date: date.value, time: time.value.trim(), note: note.value });
+        toast('Booked ✓');
+        render();
+      } catch (err) { toast(err.message, true); }
+    } },
+      h('label', { for: 'bk-team', text: 'Opponent team' }), team,
+      h('label', { for: 'bk-date', text: 'Date' }), date,
+      h('label', { for: 'bk-time', text: 'Start time (HH:MM)' }), time,
+      h('label', { for: 'bk-note', text: 'Note (optional)' }), note,
+      h('div', { class: 'row formactions' }, h('span', { class: 'spacer' }),
+        h('button', { class: 'btn', type: 'button', onclick: () => slot.replaceChildren(button()) }, 'Cancel'),
+        h('button', { class: 'btn primary', type: 'submit' }, 'Book')));
+  };
+  slot.replaceChildren(button());
+  return slot;
+}
+
+async function requestsSection() {
   const { requests } = await api('GET', '/api/admin/requests');
   setRequestCount(requests.filter((r) => r.status === 'open').length);
-  if (!linkOn && !requests.length) return null;
   const active = requests.filter((r) => !isHandled(r));
   const done = requests.filter(isHandled);
   return h('div', {},
-    h('h2', { text: 'Match requests' }),
+    h('h2', { text: 'Matches' }),
     h('div', { class: 'card' },
-      active.length ? active.map(requestRow) : h('p', { class: 'hint', text: 'No open requests. Other teams send them from the public link.' }),
-      done.length ? h('details', { class: 'help' }, h('summary', { text: `Recently handled (${done.length})` }), done.map(requestRow)) : null));
+      active.length ? active.map(requestRow) : h('p', { class: 'hint', text: 'No open requests or bookings. Other teams send requests from the public link.' }),
+      done.length ? h('details', { class: 'help' }, h('summary', { text: `Recently handled (${done.length})` }), done.map(requestRow)) : null,
+      bookingForm(h('div', { class: 'addmember' }))));
 }
 
 async function adminView() {
@@ -732,8 +765,7 @@ async function adminView() {
   const refresh = async () => { await loadSeasons(true); render(); };
   const run = (fn) => async (e) => { e?.preventDefault?.(); try { await fn(e); } catch (err) { toast(err.message, true); } };
 
-  const requestsCard = await requestsSection(pub.enabled);
-  if (requestsCard) wrap.append(requestsCard);
+  wrap.append(await requestsSection());
 
   // Team settings: rarely changed, so shown as a short summary with an Edit button.
   const teamSlot = h('div');

@@ -35,3 +35,6 @@ The public availability link (0011) shows when we have a full team, but booking 
 - We store short free text from people outside the team. The limits above keep this small, and nothing needs to be personal (contact is optional).
 - Needs: security tests for the new public and admin endpoints (anonymous, wrong token, player 403, admin), logic tests for the limits, an update to `docs/API.md`, and a CHANGELOG entry.
 - **Later, not in this version:** Discord notifications, showing bookings in `/api/v1` for bots, and letting the opponent see or cancel their own request.
+
+## Update (2026-12-12)
+Admins can also add a booking by hand (`POST /api/admin/requests`), for matches agreed outside the app. It is stored as an accepted request, at any date and start time, and declines open requests for the same time.

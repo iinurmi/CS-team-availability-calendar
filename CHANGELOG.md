@@ -12,6 +12,13 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+### Added
+- Admin: "Add booking" in the Matches section, for a match agreed somewhere else (e.g. in Discord). Pick the opponent, date and any start time, e.g. 20:15. It shows as booked everywhere, like an accepted request.
+
+### Changed
+- Admin: "Match requests" is now called "Matches" and is always shown, also when the public link is off.
+- Team view: a booked start time is shown as a dark tile, so it stands out. "Match booked" lines no longer repeat the request's note.
+
 ## [0.17.0] – 2026-12-12
 
 ### Added

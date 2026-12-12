@@ -793,6 +793,23 @@ export function createApp({ db, config }) {
     ).all(today());
     return { requests };
   });
+  // An admin adds a booking by hand (e.g. agreed in Discord). Any date and start time, e.g. 20:15.
+  route('POST', '/api/admin/requests', (ctx) => {
+    const admin = requireAdmin(ctx);
+    const b = cleanMatchRequest(ctx.body);
+    if (!b.time) throw bad('date and time are required for a booking');
+    if (q("SELECT 1 FROM match_requests WHERE date = ? AND time = ? AND status = 'accepted'").get(b.date, b.time)) {
+      throw new HttpError(409, 'there is already a booking at that time');
+    }
+    tx(db, () => {
+      q("INSERT INTO match_requests (date, time, team_name, contact, note, status, decided_at, decided_by) VALUES (?, ?, ?, ?, ?, 'accepted', datetime('now'), ?)")
+        .run(b.date, b.time, b.team_name, b.contact, b.note, admin.id);
+      // Open requests for the same start time can't happen anymore.
+      q("UPDATE match_requests SET status = 'declined', decided_at = datetime('now'), decided_by = ? WHERE date = ? AND time = ? AND status = 'open'")
+        .run(admin.id, b.date, b.time);
+    });
+    return { ok: true };
+  });
   // Accept or decline an open request; cancel an accepted one.
   route('PATCH', '/api/admin/requests/:id', (ctx) => {
     const admin = requireAdmin(ctx);
