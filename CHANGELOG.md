@@ -12,6 +12,11 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+## [0.13.0] – 2026-12-12
+
+### Changed
+- **HTTPS moves out of the calendar into a shared setup of its own.** Caddy (the part that handles HTTPS and sends visitors to the right app) is now a separate small repo, [server-caddy](https://github.com/iinurmi/server-caddy), shared by every app on the server. Updating or removing the calendar no longer affects other apps such as Ostoslista. Players notice nothing: addresses, logins and data stay the same. See [decision 0015](docs/decisions/0015-caddy-in-its-own-repo.md). **⚠️ Deploy:** don't update with the usual command. Follow "Moving from the calendar's built-in Caddy" in the server-caddy README (about 30 seconds of downtime, keeps the HTTPS certificates, can be undone).
+
 ## [0.12.0] – 2026-12-11
 
 ### Changed

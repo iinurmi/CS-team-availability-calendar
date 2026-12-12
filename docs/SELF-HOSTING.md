@@ -17,7 +17,7 @@ Run your own copy of the team calendar on a small Linux server with HTTPS. This 
 | 5 | [Download and configure the app](#5-download-and-configure-the-app) | Server | No |
 | 6 | [Test the server (optional)](#6-test-the-server-optional) | Server | No |
 | 7 | [Point the domain to the server](#7-point-the-domain-to-the-server) | Domain registrar | Yes |
-| 8 | [Start the app](#8-start-the-app) | Server | Yes |
+| 8 | [Start the app](#8-start-the-app) (and the shared Caddy for HTTPS) | Server | Yes |
 | 9 | [Create your admin account](#9-create-your-admin-account) | Server | Yes |
 | 10 | [Set up the team in the app](#10-set-up-the-team-in-the-app) | Browser / phone | Yes |
 | 11 | [Turn on backups](#11-turn-on-backups) | Server | – |
@@ -110,12 +110,12 @@ On the server. Replace the two addresses with **your** choice from step 1:
 ```bash
 git clone https://github.com/iinurmi/CS-team-availability-calendar.git /opt/calendar
 cd /opt/calendar
-printf 'BASE_URL=https://yourteam.fi/cs-kalenteri\nDOMAIN=yourteam.fi\n' > .env
+printf 'BASE_URL=https://yourteam.fi/cs-kalenteri\n' > .env
 mkdir -p data && chown 1000:1000 data
 cat .env
 ```
 
-| Style | `BASE_URL` | `DOMAIN` |
+| Style | `BASE_URL` | `DOMAIN` (for Caddy, step 8) |
 |---|---|---|
 | Under a path | `https://yourteam.fi/cs-kalenteri` | `yourteam.fi` |
 | Own subdomain | `https://cal.yourteam.fi` | `cal.yourteam.fi` |
@@ -152,15 +152,24 @@ dig +short yourteam.fi @1.1.1.1
 
 ## 8. Start the app
 
-On the server:
+HTTPS is handled by a small separate setup, [server-caddy](https://github.com/iinurmi/server-caddy), in `/opt/caddy`. It's shared by every app on the server, so you set it up only once. If the server already has it, skip the first command.
+
+On the server. Replace `yourteam.fi` with your `DOMAIN` from step 5:
 
 ```bash
-docker network create web; mkdir -p /opt/caddy-apps
-cd /opt/calendar && docker compose up -d --build && sleep 20 && docker compose ps && docker compose logs caddy 2>&1 | grep -iE "certificate obtained|error" | tail -5
+docker network create web; mkdir -p /opt/caddy-apps && git clone https://github.com/iinurmi/server-caddy.git /opt/caddy && printf 'DOMAIN=yourteam.fi\n' > /opt/caddy/.env && cat /opt/caddy/.env
 ```
 
+Then start the calendar, tell Caddy about it, and start Caddy:
+
+```bash
+cd /opt/calendar && docker compose up -d --build && printf 'handle {\n\treverse_proxy calendar:3000\n}\n' > /opt/caddy-apps/calendar.caddy && cd /opt/caddy && docker compose up -d && sleep 20 && docker compose ps && docker compose logs 2>&1 | grep -iE "certificate obtained|error" | tail -5
+```
+
+The route file sends every visit that no other app claims to the calendar. If Caddy was **already running** for other apps, also run `cd /opt/caddy && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile` so it reads the new file.
+
 You should see:
-- **app** and **caddy** both running (app becomes "healthy" after ~30 s)
+- **caddy** running, and `docker compose ps` in `/opt/calendar` showing **app** "healthy" after ~30 s
 - `certificate obtained successfully`. A warning about "OCSP stapling" is harmless.
 
 Open your address, e.g. `https://yourteam.fi/cs-kalenteri`. You should see the login screen.
@@ -228,21 +237,13 @@ cd /opt/calendar && docker compose exec -T app node --disable-warning=Experiment
 
 Logins and data are kept. Database changes in new versions run automatically. Check [CHANGELOG.md](../CHANGELOG.md) for steps marked **⚠️ Deploy**.
 
+> **Updating from v0.12 or older?** Don't use the command above for that update. Up to v0.12 the calendar had its own Caddy; from v0.13 it uses the shared [server-caddy](https://github.com/iinurmi/server-caddy). Follow "Moving from the calendar's built-in Caddy" in its README instead. It takes about 30 seconds of downtime and keeps your HTTPS certificates.
+
 ## Other apps on the same domain (optional)
 
-The calendar's Caddy can also serve other apps you run on this server, each under its own path (see [decision 0012](decisions/0012-shared-caddy-for-other-apps.md)):
+The shared Caddy can serve other apps on this server too, each under its own path, e.g. `https://yourteam.fi/ostoslista`. Each app gets one route file in `/opt/caddy-apps`. See "Add an app" in the [server-caddy README](https://github.com/iinurmi/server-caddy#add-an-app) and [decision 0015](decisions/0015-caddy-in-its-own-repo.md).
 
-1. Run the other app with Docker Compose, attached to the shared `web` network, with a container name such as `ostoslista`.
-2. Put a route file in `/opt/caddy-apps`, e.g. `/opt/caddy-apps/ostoslista.caddy`:
-
-   ```
-   handle /ostoslista* {
-   	reverse_proxy ostoslista:3000
-   }
-   ```
-3. Reload Caddy: `cd /opt/calendar && docker compose restart caddy`
-
-Only host apps you trust here: they share the browser origin with the calendar. To remove an app, delete its file and restart Caddy again.
+Only host apps you trust here: they share the browser origin with the calendar.
 
 ## Log in with Discord (optional)
 
@@ -297,7 +298,7 @@ docker compose start app
 
 1. Old server: `cd /opt/calendar && docker compose down`, then copy the whole `/opt/calendar/data` folder to your computer (`scp -r root@OLD-IP:/opt/calendar/data ./calendar-data`).
 2. New server: do steps 3–5, put the `data` folder in `/opt/calendar/data` (then `chown -R 1000:1000 /opt/calendar/data`), and keep the same `.env`.
-3. Change the DNS A record to the new IP (step 7), then step 8.
+3. Change the DNS A record to the new IP (step 7), then step 8 (including setting up the shared Caddy). Other apps on the old server move the same way, each with its own guide.
 
 Login links keep working as long as `BASE_URL` stays the same.
 
@@ -310,7 +311,8 @@ Login links keep working as long as `BASE_URL` stays the same.
 | `Permission denied (publickey)` when logging in with ssh | Your computer isn't offering the SSH key | With 1Password: turn on **Settings → Developer → Use the SSH Agent**. Without: check `ls ~/.ssh/*.pub` exists and its contents are in Hetzner's SSH keys |
 | Browser says **"not secure"**, or shows the registrar's parking/404 page | Your computer still remembers the old DNS address | Wait up to a few hours, or: quit the browser fully (Cmd+Q); in Chrome also clear `chrome://net-internals/#dns`. On a Mac run `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`. Test on a phone with Wi-Fi off |
 | `dig` shows a different IP than your server | DNS record not changed yet, or two A records | Fix the A record (step 7) and wait; changes usually show within an hour |
-| No `certificate obtained` in the Caddy log | Domain doesn't point to the server yet, or ports 80/443 blocked | Check step 7 with `dig`, check the Hetzner firewall allows TCP 80 and 443, then `docker compose restart caddy` |
+| No `certificate obtained` in the Caddy log | Domain doesn't point to the server yet, or ports 80/443 blocked | Check step 7 with `dig`, check the Hetzner firewall allows TCP 80 and 443, then `cd /opt/caddy && docker compose restart caddy` |
+| `502 Bad Gateway`, or another app's page instead of the calendar | Caddy can't find the calendar | Is `/opt/caddy-apps/calendar.caddy` there (step 8)? Is the app running (`cd /opt/calendar && docker compose ps`)? Then reload Caddy |
 | Login form says **"too many login attempts"** | Anti-guessing limit after several failed tries | Wait 15 minutes, or on the server: `docker compose restart app` |
 | Admin password **"wrong name or password"** although you're sure | The browser or password manager filled in an **old** password, or only part of it was copied | Try in a **private window**, type the nickname yourself and paste the password fresh. Still failing? Run `set-password … --generate` again and double-click to copy |
 | Old login link doesn't work | A **New link** was made or `create-admin` was run again (both replace the link) | Admin → **Show link**, or on the server run `create-admin "YourNick"` again for a fresh admin link |

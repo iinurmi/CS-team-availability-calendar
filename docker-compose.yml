@@ -1,7 +1,11 @@
-# Production on any Linux server (e.g. Hetzner). Caddy gets HTTPS certificates automatically.
-#   1. copy .env.example to .env and set DOMAIN + BASE_URL
-#   2. docker network create web; mkdir -p /opt/caddy-apps
-#   3. docker compose up -d
+# Production on any Linux server (e.g. Hetzner).
+# The calendar has no web server of its own: the shared Caddy (https://github.com/iinurmi/server-caddy,
+# in /opt/caddy) handles HTTPS and forwards visits to it over the shared Docker network "web".
+# See docs/SELF-HOSTING.md and docs/decisions/0015-caddy-in-its-own-repo.md.
+#   1. set up server-caddy once per server (creates the "web" network and /opt/caddy-apps)
+#   2. copy .env.example to .env and set BASE_URL
+#   3. docker compose up -d --build
+#   4. route file /opt/caddy-apps/calendar.caddy, then reload Caddy
 services:
   app:
     build: .
@@ -13,32 +17,15 @@ services:
       - ./data:/data          # the whole database lives here -> back up / move this folder
     expose:
       - "3000"
+    networks:
+      web:
+        aliases: [calendar]   # Caddy reaches the calendar as calendar:3000
     read_only: true
     tmpfs: [/tmp]
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
 
-  caddy:
-    image: caddy:2.8.4-alpine
-    restart: unless-stopped
-    env_file: .env
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - /opt/caddy-apps:/etc/caddy/apps:ro   # route files for other apps on this domain (can be empty)
-      - caddy_data:/data
-      - caddy_config:/config
-    networks: [default, web]   # "web" lets Caddy reach other apps' containers
-    depends_on: [app]
-
-volumes:
-  caddy_data:
-  caddy_config:
-
-# Shared network for other apps that Caddy routes to. Create it once on the server:
-#   docker network create web
+# Shared network with the Caddy. Create it once on the server: docker network create web
 networks:
   web:
     external: true

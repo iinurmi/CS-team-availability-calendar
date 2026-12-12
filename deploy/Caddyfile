@@ -1,9 +1,0 @@
-{$DOMAIN} {
-	encode gzip
-	# Extra apps on the same domain, e.g. /opt/caddy-apps/ostoslista.caddy
-	# containing: handle /ostoslista* { reverse_proxy ostoslista:3000 }
-	import /etc/caddy/apps/*.caddy
-	handle {
-		reverse_proxy app:3000
-	}
-}

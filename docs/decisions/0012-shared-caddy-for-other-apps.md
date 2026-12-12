@@ -1,6 +1,6 @@
 # 0012. The calendar's Caddy can route other apps on the same domain
 
-Date: 2026-12-06 · Status: Accepted
+Date: 2026-12-06 · Status: Superseded by [0015](0015-caddy-in-its-own-repo.md)
 
 ## Context
 The maintainer wants a second app (Ostoslista, a shared grocery list) on the same server and domain, at `https://<domain>/ostoslista`. Only one program can own ports 80/443, and the calendar's Caddy already does. Decision 0005 noted that other content on the domain would need extra `handle` blocks.
