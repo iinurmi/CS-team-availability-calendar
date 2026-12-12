@@ -12,6 +12,9 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+### Changed
+- Clearer hint under the Discord username field.
+
 ## [0.15.0] – 2026-12-12
 
 ### Changed

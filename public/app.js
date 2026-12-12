@@ -594,7 +594,7 @@ function nameForm(member, hint, save, onClose) {
     hint && h('div', { class: 'linkhint', text: hint }),
     h('label', { text: 'Name in the calendar' }), name,
     h('label', { text: 'Discord username' }),
-    h('div', { class: 'linkhint', text: 'The unique username (Discord → profile → under the display name), not the display name. Used by “Copy names” to ping.' }),
+    h('div', { class: 'linkhint', text: 'The unique username (Discord → profile → under the display name). Used by “Copy names” for easier pings in Discord.' }),
     discord,
     h('div', { class: 'row' }, h('button', { class: 'btn small primary', type: 'submit' }, 'Save'),
       onClose && h('button', { class: 'btn small', type: 'button', onclick: onClose }, 'Close')));
