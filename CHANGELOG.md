@@ -12,6 +12,8 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+## [0.15.0] – 2026-12-12
+
 ### Changed
 - Profile is now its own page instead of a panel above the calendar. Tapping any tab at the bottom leaves it, and the Profile link in the header turns blue while you're on it. Log out moved to the bottom of Profile.
 - Your own login link in Profile is behind "Show my link", without Copy or Share buttons, so it isn't passed around by accident.
