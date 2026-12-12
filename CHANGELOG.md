@@ -12,6 +12,12 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+### Changed
+- Profile is now its own page instead of a panel above the calendar. Tapping any tab at the bottom leaves it, and the Profile link in the header turns blue while you're on it. Log out moved to the bottom of Profile.
+- Your own login link in Profile is behind "Show my link", without Copy or Share buttons, so it isn't passed around by accident.
+- Disconnecting Discord login sits under "More actions" in Profile and still needs a second tap.
+- Admin → Members: your own row shows "(you)" and an "Edit in Profile" button instead of Edit name, Show link and Discord invite.
+
 ## [0.14.0] – 2026-12-12
 
 ### Added

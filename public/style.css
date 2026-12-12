@@ -248,9 +248,13 @@ pre.code { background: var(--panel2); border: 1px solid var(--line); border-radi
 .loginform { margin-top: 8px; }
 .linkbtn { background: none; border: 0; color: var(--muted); text-decoration: underline; font-size: 13px; padding: 4px; margin-left: 6px; }
 [hidden] { display: none !important; }
-.mylink { max-width: 720px; margin: 0 auto; padding: 0 16px; }
-.mylink:empty { display: none; }
-.mylink .linkbox { margin-top: 12px; }
+.linkbtn.active { color: var(--accent-text); font-weight: 700; text-decoration: none; }
+/* Profile page: forms sit straight in their cards */
+.profile .card > .linkbox { background: none; border: 0; padding: 0; margin: 0; font-size: 14px; }
+.profile .card > .hint { margin: 0 0 10px; }
+.profile .linkslot .linkbox { margin-top: 10px; }
+.profile .risky { margin-top: 10px; }
+.logoutrow { margin: 24px 0 8px; text-align: center; }
 .weeknav { scroll-margin-top: 64px; }
 .weeknav-bottom { margin: 20px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
 .weekpick { position: relative; cursor: pointer; border-radius: 12px; }
