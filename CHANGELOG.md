@@ -12,6 +12,9 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+### Added
+- Dark mode: when a phone is set to dark mode, the calendar switches to dark colours automatically. It uses the same team palette (slate backgrounds, pale blue text, lighter orange for Away) and every text colour stays easy to read.
+
 ## [0.13.0] – 2026-12-12
 
 ### Changed
