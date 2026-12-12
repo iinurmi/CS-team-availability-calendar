@@ -12,6 +12,8 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+## [0.18.2] – 2026-12-12
+
 ### Changed
 - Team view: playable start times are now light green everywhere (tiles and the "Slots with 5+ players" list). Strong green is kept for an agreed match, without the extra outline.
 - Team view: when a match is booked, the top of the page shows "Match this week: Sun 13.12. 20:30 · vs Rivals", and that day's other playable times are left out of the slot list.
