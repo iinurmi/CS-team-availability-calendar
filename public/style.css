@@ -291,6 +291,19 @@ a.btn.primary { color: #fff; }
 .pubday .pubtimes { margin-top: 12px; }
 .pubday .dayhead .s { margin-left: auto; }
 .pubday .dayhead .s.ok { color: var(--ok-text); font-weight: 700; }
+button.pill { border: 0; cursor: pointer; font: inherit; font-weight: 700; font-size: 15px; min-height: 36px; }
+.pubtimes .pill.req { background: var(--panel2); color: var(--muted); font-weight: 600; }
+.pubtimes .pill.booked { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.reqform { margin-top: 12px; padding: 12px; border-radius: 14px; background: var(--panel2); }
+.reqtitle { margin: 0 0 4px; font-weight: 700; }
+.reqform .row { margin-top: 12px; }
+.reqform .hint { margin: 4px 0 0; }
+textarea { width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 10px; font: inherit; resize: vertical; }
+.formerror { color: var(--danger); font-size: 14px; margin: 8px 0 0; }
+.formerror:empty { display: none; }
+.sentnote .card { margin-bottom: 12px; color: var(--ok-text); background: var(--ok-bg); font-weight: 600; }
+.othertime { margin: 20px 0 8px; text-align: center; }
+.othertime .reqform { text-align: left; }
 .pubday.quiet { padding-top: 12px; padding-bottom: 12px; box-shadow: none; background: transparent; border: 1px solid var(--line); }
 .pubday.quiet .d { color: var(--muted); font-weight: 600; font-size: 15px; }
 .pubtimes .pill { background: var(--ok); color: #fff; border-radius: 99px; padding: 6px 14px; font-weight: 700; font-size: 15px; }
@@ -303,3 +316,19 @@ a.btn.primary { color: #fff; }
 .formhint { margin: 6px 0 4px; }
 .formactions { margin-top: 12px; }
 .addmember { padding-top: 12px; border-top: 1px solid var(--line); }
+
+/* Match requests (Admin) and booked/requested lines (Team) */
+.reqrow { padding: 12px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.reqrow:first-child { border-top: 0; padding-top: 0; }
+.reqrow.done { color: var(--muted); }
+.reqrow .row { margin-top: 6px; }
+.reqhead { display: flex; align-items: center; gap: 8px; }
+.reqhead .badge { margin-left: auto; }
+.reqteam { font-weight: 700; }
+.reqmeta { font-size: 13px; color: var(--muted); }
+.reqnote { font-size: 14px; overflow-wrap: anywhere; }
+.badge.req-open { background: var(--todo-bg); color: var(--todo); }
+.badge.req-accepted { background: var(--ok-bg); color: var(--ok-text); }
+.matchline { color: var(--text); overflow-wrap: anywhere; }
+.matchline b { color: var(--muted); }
+.matchline.booked b { color: var(--ok-text); }

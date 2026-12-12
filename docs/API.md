@@ -45,13 +45,28 @@ The full grid for the active season: the one an admin made active, otherwise the
 
 No API key needed: the token from the admin's **Public availability link** (`.../p/<token>`) is the access. It returns only the start times with enough players in the week shown (no names or counts). Days that have passed are included with `"past": true` and no times, so the week can be shown in full. Only game days of a season are listed. A wrong or turned-off token returns `404`.
 
+Per day: `times` = start times that can still be requested, `requested` = times another team has asked for (waiting for an admin), `booked` = times an admin accepted. Who asked is never included.
+
 ```json
 {
   "team": { "name": "Our team", "timezone": "Europe/Helsinki" },
   "today": "2026-12-03", "week_start": "2026-11-30", "week_end": "2026-12-06",
-  "days": [ { "date": "2026-12-02", "weekday": 3, "past": true, "times": [] }, { "date": "2026-12-03", "weekday": 4, "past": false, "times": ["20:00", "20:30"] }, { "date": "2026-12-04", "weekday": 5, "past": false, "times": [] } ]
+  "days": [
+    { "date": "2026-12-02", "weekday": 3, "past": true, "times": [], "requested": [], "booked": [] },
+    { "date": "2026-12-03", "weekday": 4, "past": false, "times": ["20:30"], "requested": ["20:00"], "booked": ["21:00"] },
+    { "date": "2026-12-04", "weekday": 5, "past": false, "times": [], "requested": [], "booked": [] }
+  ]
 }
 ```
+
+## Match requests: `POST /api/public/<token>/requests`
+
+Another team asks for a start time (or suggests another one). No login: the public link token is the access. Send JSON:
+
+- A start time: `{ "team_name": "Rivals", "date": "2026-12-03", "time": "20:30", "contact": "_rival", "note": "Could we start at 20:45?" }`. `contact` and `note` are optional. The time must be in `times` above (open, not past, not already requested or booked), otherwise `409`.
+- Another time: `{ "team_name": "Rivals", "note": "Could you play Thursday?" }`. The note is required.
+
+Limits: team name and contact at most 40 characters, note at most 300. A few requests per address per hour and a daily cap for the team (`429` when exceeded). Returns `{ "ok": true }`. An admin accepts or declines it in the app (see docs/decisions/0016-match-requests.md).
 
 ## Example AI prompt for a reminder
 

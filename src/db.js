@@ -106,6 +106,24 @@ const MIGRATIONS = [
   );
   CREATE INDEX away_days_date ON away_days(date);
   `,
+  // v10: match requests from the public link (see docs/decisions/0016-match-requests.md).
+  // date + time = the requested start time; both NULL = "suggest another time" (the note says what).
+  `
+  CREATE TABLE match_requests (
+    id INTEGER PRIMARY KEY,
+    date TEXT,
+    time TEXT,
+    team_name TEXT NOT NULL,
+    contact TEXT,
+    note TEXT,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'accepted', 'declined', 'cancelled')),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    decided_at TEXT,
+    decided_by INTEGER REFERENCES members(id) ON DELETE SET NULL
+  );
+  CREATE INDEX match_requests_date ON match_requests(date);
+  CREATE INDEX match_requests_status ON match_requests(status);
+  `,
 ];
 
 export function openDb(file) {

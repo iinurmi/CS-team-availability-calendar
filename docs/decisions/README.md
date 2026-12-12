@@ -23,6 +23,7 @@ Short notes on **why** the project is built the way it is, so nobody (human or A
 | [0013](0013-away-days.md) | "Away" days, stored separately from availability | Accepted |
 | [0014](0014-light-design-and-away-button.md) | Light design, and Away replaces the "Can't play" button | Accepted (amends 0013) |
 | [0015](0015-caddy-in-its-own-repo.md) | Caddy moves out of the calendar into its own repo (server-caddy) | Accepted |
+| [0016](0016-match-requests.md) | Opponents can request a match time from the public link | Accepted |
 
 Template:
 

@@ -331,6 +331,20 @@ test('security headers are set', async () => {
   assert.equal(r.headers.get('x-frame-options'), 'DENY');
 });
 
+// ---- match requests (0016) ----
+test('match request admin endpoints: anonymous 401, player 403, admin ok', async () => {
+  for (const [m, p, body] of [['GET', '/api/admin/requests'], ['PATCH', '/api/admin/requests/1', { status: 'declined' }]]) {
+    assert.equal((await t.req(m, p, { body })).status, 401, `anonymous ${m} ${p}`);
+    assert.equal((await t.req(m, p, { cookie: aliceCookie, body })).status, 403, `player ${m} ${p}`);
+  }
+  assert.equal((await t.req('GET', '/api/admin/requests', { cookie: adminCookie })).status, 200);
+  assert.equal((await t.req('PATCH', '/api/admin/requests/999', { cookie: adminCookie, body: { status: 'declined' } })).status, 404);
+  // sending a request needs a valid public link
+  const send = await t.req('POST', '/api/public/not-a-token/requests', { body: { team_name: 'X', note: 'hi' } });
+  assert.equal(send.status, 404);
+  assert.equal(t.db.prepare('SELECT COUNT(*) AS n FROM match_requests').get().n, 0);
+});
+
 test('errors do not leak internals', async () => {
   const r = await t.req('GET', '/api/nope', { cookie: aliceCookie });
   assert.equal(r.status, 404);

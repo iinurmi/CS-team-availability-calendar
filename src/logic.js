@@ -64,6 +64,36 @@ export function cleanAwayNote(note) {
   return n || null;
 }
 
+export const MAX_REQUEST_TEAM = 40;
+export const MAX_REQUEST_CONTACT = 40;
+export const MAX_REQUEST_NOTE = 300;
+/** Free text from the public form: control characters removed, whitespace collapsed, length checked. Empty = null. */
+function cleanPublicText(value, field, max) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') throw bad(`${field} must be text`);
+  const v = value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (v.length > max) throw bad(`${field} must be at most ${max} characters`);
+  return v || null;
+}
+/**
+ * A match request from the public page. Either a start time (date + time, note optional)
+ * or "another time" (no date or time, note required). Team name is required, contact optional.
+ */
+export function cleanMatchRequest(body) {
+  const team_name = cleanPublicText(body.team_name, 'team name', MAX_REQUEST_TEAM);
+  if (!team_name) throw bad('team name is required');
+  const contact = cleanPublicText(body.contact, 'contact', MAX_REQUEST_CONTACT);
+  const note = cleanPublicText(body.note, 'note', MAX_REQUEST_NOTE);
+  const hasSlot = body.date != null || body.time != null;
+  if (hasSlot) {
+    if (!isDate(body.date)) throw bad('date must be YYYY-MM-DD');
+    if (!isTime(body.time)) throw bad('time must be HH:MM');
+    return { date: body.date, time: body.time, team_name, contact, note };
+  }
+  if (!note) throw bad('a note is required when suggesting another time');
+  return { date: null, time: null, team_name, contact, note };
+}
+
 export function cleanName(name) {
   if (typeof name !== 'string') throw bad('name is required');
   // strip control characters, collapse whitespace
@@ -175,10 +205,18 @@ export function publicWeekStart(chosen, today) {
  * The public view of overview days: only the start times with enough players.
  * No names and no counts, so it is safe to show to anyone. Past days stay in (so the page reads as a
  * whole week) but are marked `past` and have no times.
+ * `requests` (open or accepted, with date + time) turn a time into `requested` or `booked`; who asked is never included.
+ * `times` = start times that can still be requested.
  */
-export function publicDays(days, today) {
+export function publicDays(days, today, requests = []) {
   return days.map((d) => {
     const past = d.date < today;
-    return { date: d.date, weekday: d.weekday, past, times: past ? [] : d.slots.filter((s) => s.enough).map((s) => s.time) };
+    if (past) return { date: d.date, weekday: d.weekday, past, times: [], requested: [], booked: [] };
+    const mine = requests.filter((r) => r.date === d.date && r.time);
+    const booked = [...new Set(mine.filter((r) => r.status === 'accepted').map((r) => r.time))].sort();
+    const requested = [...new Set(mine.filter((r) => r.status === 'open' && !booked.includes(r.time)).map((r) => r.time))].sort();
+    const taken = new Set([...booked, ...requested]);
+    const times = d.slots.filter((s) => s.enough && !taken.has(s.time)).map((s) => s.time);
+    return { date: d.date, weekday: d.weekday, past, times, requested, booked };
   });
 }

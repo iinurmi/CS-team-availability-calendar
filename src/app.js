@@ -10,7 +10,7 @@ import {
   sessionCookie, verifyPassword,
 } from './auth.js';
 import {
-  HttpError, bad, addDays, buildOverview, cleanAwayNote, cleanDiscordUsername, cleanMemberName, cleanName, isDate, isTime, isValidTimezone,
+  HttpError, bad, addDays, buildOverview, cleanAwayNote, cleanMatchRequest, cleanDiscordUsername, cleanMemberName, cleanName, isDate, isTime, isValidTimezone,
   isoWeekday, publicDays, publicWeekStart, seasonRow, todayIn, validateSeason,
 } from './logic.js';
 
@@ -52,6 +52,9 @@ export function createApp({ db, config }) {
   const apiKeyLimiter = rateLimiter({ windowMs: 15 * 60 * 1000, max: config.apiKeyRateMax ?? 30 });
   const passwordIpLimiter = rateLimiter({ windowMs: 15 * 60 * 1000, max: config.passwordRateMax ?? 5 });
   const passwordGlobalLimiter = rateLimiter({ windowMs: 60 * 60 * 1000, max: config.passwordGlobalMax ?? 30 });
+  // Match requests come from people without a login: a few per address per hour, and a daily cap for the whole team.
+  const requestIpLimiter = rateLimiter({ windowMs: 60 * 60 * 1000, max: config.requestRateMax ?? 5 });
+  const requestDailyLimiter = rateLimiter({ windowMs: 24 * 60 * 60 * 1000, max: config.requestDailyMax ?? 30 });
 
   const q = (sql) => db.prepare(sql);
   const team = () => q('SELECT name, min_players, timezone, active_season_id FROM team WHERE id = 1').get();
@@ -368,7 +371,8 @@ export function createApp({ db, config }) {
   route('GET', '/api/me', (ctx) => {
     const m = requireMember(ctx);
     const connected = Boolean(q('SELECT discord_id FROM members WHERE id = ?').get(m.id)?.discord_id);
-    return { member: m, team: team(), today: today(), discord: { enabled: discordOn, connected } };
+    const openRequests = m.role === 'admin' ? q("SELECT COUNT(*) AS n FROM match_requests WHERE status = 'open'").get().n : undefined;
+    return { member: m, team: team(), today: today(), discord: { enabled: discordOn, connected }, open_requests: openRequests };
   });
 
   // Change your own name (e.g. to your Discord username, so copied names can ping you).
@@ -423,7 +427,11 @@ export function createApp({ db, config }) {
     const season = id ? getSeason(Number(id)) : currentSeason();
     if (!season) throw new HttpError(404, 'no season');
     const { from, to } = rangeFromQuery(ctx.url, season);
-    return { season, ...overview(season, from, to) };
+    // Match requests and bookings for these days. Players see them too (0016), but never the contact.
+    const requests = q(
+      "SELECT id, date, time, team_name, note, status FROM match_requests WHERE status IN ('open', 'accepted') AND date >= ? AND date <= ? ORDER BY date, time",
+    ).all(from, to);
+    return { season, ...overview(season, from, to), requests };
   });
 
   // My own availability
@@ -705,7 +713,37 @@ export function createApp({ db, config }) {
     // A week can touch two seasons; seasons never overlap, so their days don't either.
     const seasons = q('SELECT * FROM seasons WHERE start_date <= ? AND end_date >= ? ORDER BY start_date').all(to, from).map(seasonRow);
     const days = seasons.flatMap((s) => overview(s, from, to).days);
-    return { team: { name: t.name, timezone: t.timezone }, today: now, week_start: from, week_end: to, days: publicDays(days, now) };
+    return { team: { name: t.name, timezone: t.timezone }, today: now, week_start: from, week_end: to, days: publicDays(days, now, slotRequests(from, to)) };
+  });
+  /** Open and accepted requests for start times in a date range: only date, time and status (no names). */
+  const slotRequests = (from, to) =>
+    q("SELECT date, time, status FROM match_requests WHERE status IN ('open', 'accepted') AND time IS NOT NULL AND date >= ? AND date <= ?").all(from, to);
+  /** Delete old requests: anything decided or past more than 60 days ago (accepted ones once their day is 60 days past). */
+  function pruneRequests() {
+    q("DELETE FROM match_requests WHERE created_at < datetime('now', '-60 days') AND (status != 'accepted' OR date IS NULL OR date < ?)").run(addDays(today(), -60));
+  }
+  // An opponent asks for a start time (or suggests another one). See docs/decisions/0016-match-requests.md.
+  route('POST', '/api/public/:token/requests', (ctx) => {
+    const t = publicTeam(ctx.params.token);
+    if (!t) throw new HttpError(404, 'this link does not work');
+    const ip = clientIp(ctx.req);
+    if (!requestIpLimiter(ip) || !requestDailyLimiter('team')) throw new HttpError(429, 'too many requests, try again later');
+    const r = cleanMatchRequest(ctx.body);
+    if (r.time) {
+      const now = todayIn(t.timezone);
+      const from = publicWeekStart(t.public_week, now);
+      const to = addDays(from, 6);
+      if (r.date < now || r.date < from || r.date > to) throw bad('that day is not on the calendar');
+      const season = seasonForDate(r.date);
+      const day = season && overview(season, r.date, r.date).days.find((d) => d.date === r.date);
+      if (!day?.slots.some((s) => s.time === r.time && s.enough)) throw new HttpError(409, 'that time is not open');
+      if (q("SELECT 1 FROM match_requests WHERE date = ? AND time = ? AND status IN ('open', 'accepted')").get(r.date, r.time)) {
+        throw new HttpError(409, 'that time was just requested by another team');
+      }
+    }
+    pruneRequests();
+    q('INSERT INTO match_requests (date, time, team_name, contact, note) VALUES (?, ?, ?, ?, ?)').run(r.date, r.time, r.team_name, r.contact, r.note);
+    return { ok: true };
   });
   function publicLinkInfo() {
     const r = q('SELECT public_hash, public_enc, public_week FROM team WHERE id = 1').get();
@@ -740,6 +778,38 @@ export function createApp({ db, config }) {
     requireAdmin(ctx);
     q('UPDATE team SET public_hash = NULL, public_enc = NULL WHERE id = 1').run();
     return publicLinkInfo();
+  });
+
+  // Match requests (admins): open ones first, then upcoming bookings, then the latest decided ones.
+  route('GET', '/api/admin/requests', (ctx) => {
+    requireAdmin(ctx);
+    pruneRequests();
+    const requests = q(
+      `SELECT r.id, r.date, r.time, r.team_name, r.contact, r.note, r.status, r.created_at, r.decided_at, m.name AS decided_by
+       FROM match_requests r LEFT JOIN members m ON m.id = r.decided_by
+       WHERE r.status = 'open' OR (r.status = 'accepted' AND r.date >= ?) OR r.decided_at >= datetime('now', '-14 days')
+       ORDER BY CASE r.status WHEN 'open' THEN 0 WHEN 'accepted' THEN 1 ELSE 2 END, r.date IS NULL, r.date, r.time, r.created_at DESC
+       LIMIT 100`,
+    ).all(today());
+    return { requests };
+  });
+  // Accept or decline an open request; cancel an accepted one.
+  route('PATCH', '/api/admin/requests/:id', (ctx) => {
+    const admin = requireAdmin(ctx);
+    const { status } = ctx.body;
+    const r = q('SELECT id, date, time, status FROM match_requests WHERE id = ?').get(Number(ctx.params.id));
+    if (!r) throw new HttpError(404, 'request not found');
+    const allowed = { open: ['accepted', 'declined'], accepted: ['cancelled'] }[r.status] || [];
+    if (!allowed.includes(status)) throw bad(`a ${r.status} request can't become ${status}`);
+    tx(db, () => {
+      q("UPDATE match_requests SET status = ?, decided_at = datetime('now'), decided_by = ? WHERE id = ?").run(status, admin.id, r.id);
+      if (status === 'accepted' && r.time) {
+        // Only one booking per start time: other open requests for it are declined.
+        q("UPDATE match_requests SET status = 'declined', decided_at = datetime('now'), decided_by = ? WHERE id != ? AND date = ? AND time = ? AND status = 'open'")
+          .run(admin.id, r.id, r.date, r.time);
+      }
+    });
+    return { ok: true };
   });
 
   // ---------- read-only API for bots / AI (API key or session) ----------

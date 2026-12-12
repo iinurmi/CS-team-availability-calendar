@@ -12,6 +12,12 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+### Added
+- Match requests: other teams can tap a green time on the public link to request a match, with their team name, an optional contact and an optional note (e.g. "start at 20:15?"). "Suggest another time" sends a request that isn't tied to a listed time. The time then shows as "Requested", and as "Booked" once an admin accepts it. No names are shown publicly.
+- Admin: a "Match requests" section at the top of Admin, with Accept, Decline, Copy contact and Cancel booking. The Admin tab shows how many requests are waiting, e.g. "Admin (2)".
+- Team view: requested and booked matches show on their day ("Match requested: 20:00 vs Rivals"). Only admins see the contact.
+- ⚠️ Deploy: database migration v10 adds a `match_requests` table. It runs by itself when the app starts; back up first as usual.
+
 ## [0.16.1] – 2026-12-12
 
 ### Changed

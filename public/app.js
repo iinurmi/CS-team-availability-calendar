@@ -103,7 +103,7 @@ const canEdit = (d) => S.me.role === 'admin' || d >= S.today;
 async function boot() {
   try {
     const me = await api('GET', '/api/me');
-    Object.assign(S, { me: me.member, team: me.team, today: me.today, discord: me.discord || { enabled: false, connected: false } });
+    Object.assign(S, { me: me.member, team: me.team, today: me.today, discord: me.discord || { enabled: false, connected: false }, openRequests: me.open_requests || 0 });
   } catch (e) {
     if (e.status === 401) return renderLogin();
     return renderError(e);
@@ -114,6 +114,7 @@ async function boot() {
   $('mylinkBtn').hidden = false;
   $('mylinkBtn').addEventListener('click', () => setTab('profile'));
   $('adminTab').hidden = S.me.role !== 'admin';
+  setRequestCount(S.openRequests);
   for (const b of $('tabs').querySelectorAll('button')) b.addEventListener('click', () => setTab(b.dataset.tab));
   // Result of "Connect Discord" (the server sends us back with ?discord=...)
   const discordMsg = {
@@ -144,6 +145,11 @@ async function loadSeasons(keepWeek = false) {
 function defaultWeek(s) {
   const running = S.today >= s.start_date && S.today <= s.end_date;
   return mondayOf(running ? S.today : s.start_date);
+}
+
+/** Admin tab shows how many match requests wait for an answer, e.g. "Admin (2)". */
+function setRequestCount(n) {
+  $('adminTab').textContent = n > 0 ? `Admin (${n})` : 'Admin';
 }
 
 function setTab(tab) {
@@ -514,6 +520,9 @@ function teamView() {
       open && h('div', { class: 'slotnames' },
         h('div', {}, h('b', { text: `${open.time} available (${open.count}): ` }), open.available.join(', ') || 'nobody yet'),
         open.count > 0 && h('button', { class: 'btn small', onclick: () => copyText(`${WD[day.weekday]} ${fmt(day.date)} ${open.time} – available (${open.count}): ${mentions(open.available)}`) }, 'Copy names')),
+      ...(ov.requests || []).filter((r) => r.date === day.date).map((r) => h('div', { class: 'matchline' + (r.status === 'accepted' ? ' booked' : '') },
+        h('b', { text: r.status === 'accepted' ? 'Match booked: ' : 'Match requested: ' }),
+        `${r.time} vs ${r.team_name}` + (r.note ? ` · “${r.note}”` : ''))),
       day.away?.length > 0 && h('div', { class: 'awaynames' }, h('b', { text: 'Away: ' }), day.away.join(', ')),
       day.not_answered.length > 0 && h('div', {}, h('b', { text: 'Not answered: ' }), day.not_answered.join(', ')),
     );
@@ -670,12 +679,61 @@ async function showMyLink(slot) {
 }
 
 // ---------- Admin ----------
+// ---------- match requests from the public link (admins) ----------
+const sentAt = (sqlUtc) => {
+  const d = new Date(sqlUtc.replace(' ', 'T') + 'Z');
+  return `${d.getDate()}.${d.getMonth() + 1}. ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+const REQUEST_STATUS = { open: 'New', accepted: 'Booked', declined: 'Declined', cancelled: 'Cancelled' };
+/** Handled = nothing left to do: declined, cancelled, or an "another time" request marked done. */
+const isHandled = (r) => r.status === 'declined' || r.status === 'cancelled' || (r.status === 'accepted' && !r.time);
+
+/** One request: when, who, contact, note, and what an admin can do with it. */
+function requestRow(r) {
+  const setStatus = (status, msg) => async () => {
+    try {
+      await api('PATCH', `/api/admin/requests/${r.id}`, { status });
+      toast(msg);
+      render();
+    } catch (e) { toast(e.message, true); }
+  };
+  const when = r.time ? `${WD[isoWd(r.date)]} ${fmt(r.date)} ${r.time}` : 'Another time';
+  const label = r.status === 'accepted' && !r.time ? 'Done' : REQUEST_STATUS[r.status];
+  return h('div', { class: 'reqrow' + (isHandled(r) ? ' done' : '') },
+    h('div', { class: 'reqhead' }, h('b', { text: when }), h('span', { class: `badge req-${r.status}`, text: label })),
+    h('div', { class: 'reqteam', text: r.team_name }),
+    h('div', { class: 'reqmeta', text: (r.contact ? `Contact: ${r.contact}` : 'No contact given') + ` · Sent ${sentAt(r.created_at)}` + (r.decided_by ? ` · ${label} by ${r.decided_by}` : '') }),
+    r.note ? h('div', { class: 'reqnote', text: `“${r.note}”` }) : null,
+    !isHandled(r) && h('div', { class: 'row' },
+      r.status === 'open' && h('button', { class: 'btn small primary', onclick: setStatus('accepted', r.time ? 'Booked ✓' : 'Done ✓') }, r.time ? 'Accept' : 'Mark done'),
+      r.status === 'open' && confirmButton('Decline', 'Decline?', 'btn small', setStatus('declined', 'Declined')),
+      r.status === 'accepted' && r.time && confirmButton('Cancel booking', 'Cancel it?', 'btn small danger', setStatus('cancelled', 'Booking cancelled')),
+      r.contact && h('button', { class: 'btn small', onclick: () => copyText(r.contact) }, 'Copy contact')));
+}
+
+/** "Match requests" at the top of Admin. Hidden when the public link is off and there's nothing to show. */
+async function requestsSection(linkOn) {
+  const { requests } = await api('GET', '/api/admin/requests');
+  setRequestCount(requests.filter((r) => r.status === 'open').length);
+  if (!linkOn && !requests.length) return null;
+  const active = requests.filter((r) => !isHandled(r));
+  const done = requests.filter(isHandled);
+  return h('div', {},
+    h('h2', { text: 'Match requests' }),
+    h('div', { class: 'card' },
+      active.length ? active.map(requestRow) : h('p', { class: 'hint', text: 'No open requests. Other teams send them from the public link.' }),
+      done.length ? h('details', { class: 'help' }, h('summary', { text: `Recently handled (${done.length})` }), done.map(requestRow)) : null));
+}
+
 async function adminView() {
   const [{ members, discord_login: discordLogin }, { keys }, pub] = await Promise.all([api('GET', '/api/admin/members'), api('GET', '/api/admin/api-keys'), api('GET', '/api/admin/public-link'), loadSeasons(true)]);
   S.members = members.filter((m) => m.active);
   const wrap = h('div');
   const refresh = async () => { await loadSeasons(true); render(); };
   const run = (fn) => async (e) => { e?.preventDefault?.(); try { await fn(e); } catch (err) { toast(err.message, true); } };
+
+  const requestsCard = await requestsSection(pub.enabled);
+  if (requestsCard) wrap.append(requestsCard);
 
   // Team settings: rarely changed, so shown as a short summary with an Edit button.
   const teamSlot = h('div');

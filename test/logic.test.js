@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOverview, cleanAwayNote, cleanDiscordUsername, cleanMemberName, isDate, mondayOf, publicDays, publicWeekStart, seasonDates, validateSeason } from '../src/logic.js';
+import { buildOverview, cleanAwayNote, cleanMatchRequest, cleanDiscordUsername, cleanMemberName, isDate, mondayOf, publicDays, publicWeekStart, seasonDates, validateSeason } from '../src/logic.js';
 import { startTestServer } from './helpers.js';
 import { addDays } from '../src/logic.js';
 
@@ -115,7 +115,36 @@ test('public days keep only enough-player times, mark past days without times, a
     ], answered: ['A'], not_answered: ['C'] },
   ];
   assert.deepEqual(publicDays(days, '2026-12-03'), [
-    { date: '2026-12-02', weekday: 3, past: true, times: [] },
-    { date: '2026-12-03', weekday: 4, past: false, times: ['19:00'] },
+    { date: '2026-12-02', weekday: 3, past: true, times: [], requested: [], booked: [] },
+    { date: '2026-12-03', weekday: 4, past: false, times: ['19:00'], requested: [], booked: [] },
   ]);
+});
+
+test('public days move requested and booked times out of the open times', () => {
+  const slot = (time) => ({ time, count: 5, available: ['A'], enough: true });
+  const days = [{ date: '2026-12-03', weekday: 4, slots: [slot('19:00'), slot('20:00'), slot('21:00')], answered: [], not_answered: [] }];
+  const requests = [
+    { date: '2026-12-03', time: '20:00', status: 'open' },
+    { date: '2026-12-03', time: '21:00', status: 'accepted' },
+    { date: '2026-12-03', time: '21:00', status: 'open' }, // booked wins
+    { date: '2026-12-04', time: '19:00', status: 'open' }, // other day
+  ];
+  assert.deepEqual(publicDays(days, '2026-12-03', requests), [
+    { date: '2026-12-03', weekday: 4, past: false, times: ['19:00'], requested: ['20:00'], booked: ['21:00'] },
+  ]);
+});
+
+test('match requests: team name required, contact optional, note required only for another time', () => {
+  assert.deepEqual(cleanMatchRequest({ team_name: ' Team  X ', date: '2026-12-03', time: '20:00' }),
+    { date: '2026-12-03', time: '20:00', team_name: 'Team X', contact: null, note: null });
+  assert.deepEqual(cleanMatchRequest({ team_name: 'Team X', contact: '_tx', note: 'Thursday instead?' }),
+    { date: null, time: null, team_name: 'Team X', contact: '_tx', note: 'Thursday instead?' });
+  assert.throws(() => cleanMatchRequest({ date: '2026-12-03', time: '20:00' }), /team name/);
+  assert.throws(() => cleanMatchRequest({ team_name: '   ', date: '2026-12-03', time: '20:00' }), /team name/);
+  assert.throws(() => cleanMatchRequest({ team_name: 'X' }), /note is required/);
+  assert.throws(() => cleanMatchRequest({ team_name: 'X', date: '2026-12-03' }), /time/);
+  assert.throws(() => cleanMatchRequest({ team_name: 'X', date: 'soon', time: '20:00' }), /date/);
+  assert.throws(() => cleanMatchRequest({ team_name: 'x'.repeat(41), note: 'n' }), /at most 40/);
+  assert.throws(() => cleanMatchRequest({ team_name: 'X', note: 'n'.repeat(301) }), /at most 300/);
+  assert.throws(() => cleanMatchRequest({ team_name: 'X', note: 5 }), /text/);
 });
