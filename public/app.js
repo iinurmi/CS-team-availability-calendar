@@ -553,7 +553,7 @@ async function copyText(text) {
 }
 
 // Shows a login link with Copy / Share / Hide inside `slot`.
-function linkBox(name, link, slot, hint, shareText, plain = false) {
+function linkBox(name, link, slot, hint, shareText) {
   const field = h('input', { type: 'text', readonly: true, value: link, class: 'linkfield', 'aria-label': `Login link for ${name}`, onfocus: (e) => e.target.select() });
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); toast('Copied ✓'); }
@@ -562,7 +562,7 @@ function linkBox(name, link, slot, hint, shareText, plain = false) {
   const share = navigator.share ? h('button', { class: 'btn small', onclick: () => navigator.share({ title: 'Team calendar login', text: shareText || `Your personal team calendar link (${name}). Keep it private.`, url: link }).catch(() => {}) }, 'Share…') : null;
   const box = h('div', { class: 'linkbox' },
     h('div', { class: 'linkhint', text: hint || `Login link for ${name}. Send it privately, it works like a password.` }), field,
-    h('div', { class: 'row' }, plain ? null : h('button', { class: 'btn small primary', onclick: copy }, 'Copy'), plain ? null : share,
+    h('div', { class: 'row' }, h('button', { class: 'btn small primary', onclick: copy }, 'Copy'), share,
       h('button', { class: 'btn small', onclick: () => slot.replaceChildren() }, 'Hide')));
   slot.replaceChildren(box);
   box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -615,7 +615,7 @@ function profileView() {
     S.discord?.enabled ? h('div', { class: 'card' }, discordBox()) : null,
     h('h2', { text: 'Login link' }),
     h('div', { class: 'card' },
-      h('p', { class: 'hint', text: 'Your personal link logs you in on another device. It works like a password, so keep it to yourself.' }),
+      h('p', { class: 'hint', text: 'Your personal link logs you in on another device. It works like a password: copy or share it only to yourself.' }),
       h('button', { class: 'btn small', onclick: () => (linkSlot.firstChild ? linkSlot.replaceChildren() : showMyLink(linkSlot)) }, 'Show my link'),
       linkSlot),
     h('div', { class: 'logoutrow' }, h('button', { class: 'btn', onclick: async () => {
@@ -653,14 +653,14 @@ function discordBox() {
 async function showMyLink(slot) {
   try {
     const { link } = await api('GET', '/api/me/link');
-    if (link) return linkBox(S.me.name, link, slot, 'Open this on your other device. Don’t send it to anyone.', '', true);
+    if (link) return linkBox(S.me.name, link, slot, 'Send it only to yourself, for example to your own phone or computer. Anyone with this link can log in as you.', 'My personal team calendar login link. Only for me, don’t forward it.');
     slot.replaceChildren(h('div', { class: 'linkbox' },
       h('div', { class: 'linkhint', text: 'Your link was created before links could be shown again. Create a new one: your old link stops working, but devices where you are logged in stay logged in.' }),
       h('div', { class: 'row' },
         confirmButton('Create new link', 'Old link stops working. Sure?', 'btn small primary', async () => {
           try {
             const r = await api('POST', '/api/me/link');
-            linkBox(S.me.name, r.link, slot, 'Your new link. Open it on your other device. Don’t send it to anyone.', '', true);
+            linkBox(S.me.name, r.link, slot, 'Send it only to yourself, for example to your own phone or computer. Anyone with this link can log in as you.', 'My personal team calendar login link. Only for me, don’t forward it.');
           } catch (e) { toast(e.message, true); }
         }),
         h('button', { class: 'btn small', onclick: () => slot.replaceChildren() }, 'Hide'))));

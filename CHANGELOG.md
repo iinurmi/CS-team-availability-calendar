@@ -12,6 +12,9 @@ Sections to use: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
 ## [Unreleased]
 
+### Changed
+- Copy and Share are back for your own link in Profile, with a clear note to send it only to yourself (for example to your own phone or computer).
+
 ## [0.15.1] – 2026-12-12
 
 ### Changed
